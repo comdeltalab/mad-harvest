@@ -135,6 +135,13 @@
   .mini i { display: block; height: 100%; width: 0%; transition: width .15s; }
   #hpfill { background: linear-gradient(90deg, #e8402a, #ff8a5a); }
   #biofill { background: linear-gradient(90deg, #5ab82a, #c6f25a); }
+  #cargofill { background: linear-gradient(90deg, #d9a52a, #ffe06a) !important; }
+  #cargotag { font-size: 8px; line-height: 1.1; white-space: nowrap; color: #e8d7a0; }
+  #cargopanel.full { border-color: #ff6a2a; animation: cargoPulse .6s ease-in-out infinite alternate; }
+  #cargopanel.full #cargofill { background: linear-gradient(90deg, #ff6a2a, #ffb03a) !important; }
+  #cargopanel.full #cargotag { color: #ffb03a; font-weight: 900; }
+  #cargopanel.unload { border-color: #9be23a; }
+  @keyframes cargoPulse { from { box-shadow: 0 0 0 rgba(255,106,42,0); } to { box-shadow: 0 0 10px rgba(255,106,42,.85); } }
   #evotag { font-size: 8px; line-height: 1.1; white-space: nowrap; color: #c6f25a; letter-spacing: .5px; }
   #banner {
     left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; opacity: 0;
@@ -365,7 +372,8 @@
   <div id="stats" class="hud">
     <div class="panel wide"><div class="row"><span class="ico">❤️</span><span id="hp">100</span></div><div class="mini"><i id="hpfill"></i></div></div>
     <div class="panel wide" id="fuelpanel"><div class="row"><span class="ico">⛽</span><span id="fuel">100</span></div><div class="mini"><i id="fuelfill"></i></div></div>
-    <div class="panel wide"><div class="row"><span class="ico">🧪</span><span id="bio">0</span></div><div class="mini"><i id="biofill"></i></div><div id="evotag">БУНКЕР · СТАДИЯ I</div></div>
+    <div class="panel wide" id="cargopanel"><div class="row"><span class="ico">🧺</span><span id="cargo">0/80</span></div><div class="mini"><i id="cargofill"></i></div><div id="cargotag">БАГАЖНИК</div></div>
+    <div class="panel wide"><div class="row"><span class="ico">🌾</span><span id="bio">0</span></div><div class="mini"><i id="biofill"></i></div><div id="evotag">СКЛАД · СТАДИЯ I</div></div>
     <div class="panel"><span class="ico">🪲</span><span id="kills">0</span></div>
     <div class="panel"><span class="ico">🪙</span><span id="crops">0</span></div>
   </div>
@@ -456,7 +464,7 @@
     <div class="mbtns"><button class="mno" id="shopno">Отмена</button><button class="mok" id="shopok">КУПИТЬ (тест)</button></div>
     <div class="note">Заглушка покупки: здесь будет Google Play Billing</div>
   </div></div>
-  <div id="ver">v1.9.3</div>
+  <div id="ver">v2.1.1</div>
   <div id="debug"></div>
 </div>
 
@@ -721,11 +729,25 @@ const CFG = {
     burrowSpeed: 175, eruptRadius: 85, eruptDmg: 22,
   },
 
-  // Бункер биомассы и эволюция машины: порог биомассы → бонусы
-  EVO: [
-    { at: 15,  name: 'ПОЛЕВОЙ ЖНЕЦ',  desc: 'Жатка шире, ножи-косы, бампер',      bonus: s => { s.headerWidth *= 1.15; s.headerDmg += 2; s.maxHp += 20; } },
-    { at: 45,  name: 'БОЕВОЙ ЖНЕЦ',   desc: '+1 ствол, бронеюбки, скорострельность', bonus: s => { s.projectiles += 1; s.fireRate *= 1.15; s.maxHp += 25; s.armor += 0.1; } },
-    { at: 100, name: 'ЖНЕЦ АПОКАЛИПСИСА', desc: 'Полная броня, шипы, мощь',       bonus: s => { s.headerWidth *= 1.12; s.maxHp += 40; s.armor += 0.15; s.speed *= 1.08; s.damage += 1; } },
+  // v2.0: УРОЖАЙ И БАГАЖНИК — весь баланс сбора в одном месте
+  HARVEST: {
+    perPlant: 1,          // урожай с одного скошенного растения (× множитель зоны «bio»: дальше — ценнее)
+    cargo: { tractor: 240, buggy: 150, heavy: 390 }, // базовая вместимость багажника машины
+    loopRegrow: 0.6,      // посевы восстанавливаются ТОЛЬКО с новым циклом (LOOP): отрастает такая доля скошенного (1 = всё поле)
+    unloadTime: 1.4,      // за сколько секунд выгружается полный багажник на базе
+    unloadMin: 25,        // минимальная скорость выгрузки, ед/с
+  },
+  // Эволюция машины (этапы транспорта): порог урожая, доставленного на базу в этом забеге → бонусы
+  EVO: [ // 9 этапов; порог — суммарно доставлено в забеге. Шаг между этапами растёт быстрее (≈×1.4 каждый раз)
+    { at: 120,  name: 'ПОЛЕВОЙ ЖНЕЦ',      desc: 'Жатка шире, бампер',            bonus: s => { s.headerWidth *= 1.08; s.maxHp += 10; } },
+    { at: 300,  name: 'ЗАТОЧЕННЫЕ НОЖИ',   desc: 'Ножи-косы, урон жатки +2',      bonus: s => { s.headerDmg += 2; s.headerWidth *= 1.06; } },
+    { at: 600,  name: 'БРОНЕЮБКИ',         desc: 'Прочность +20, броня +6%',      bonus: s => { s.maxHp += 20; s.armor += 0.06; } },
+    { at: 1050, name: 'СКОРОСТРЕЛ',        desc: 'Скорострельность +15%',         bonus: s => { s.fireRate *= 1.15; } },
+    { at: 1700, name: 'БОЕВОЙ ЖНЕЦ',       desc: '+1 ствол, щит турели',          bonus: s => { s.projectiles += 1; s.maxHp += 15; } },
+    { at: 2600, name: 'ТЯЖЁЛАЯ БРОНЯ',     desc: 'Бронеплиты, броня +10%',        bonus: s => { s.armor += 0.10; s.maxHp += 20; } },
+    { at: 3900, name: 'ФОРСАЖ',            desc: 'Скорость +8%',                  bonus: s => { s.speed *= 1.08; } },
+    { at: 5700, name: 'ШИПОВАННАЯ ЖАТКА',  desc: 'Жатка шире на 12%, броня +9%',  bonus: s => { s.headerWidth *= 1.12; s.armor += 0.09; } },
+    { at: 8200, name: 'ЖНЕЦ АПОКАЛИПСИСА', desc: 'Урон турелей +1, прочность +20', bonus: s => { s.damage += 1; s.maxHp += 20; } },
   ],
   EVO_HEAL: 0.35,           // доля прочности, восстанавливаемая при эволюции
 
@@ -742,7 +764,7 @@ const CFG = {
     lowWarn: 0.25,               // < 25% бака — предупреждение и стрелка к базе
     emergency: { speedMult: 0.35, turnMult: 0.7 },   // пустой бак: аварийный режим (рывок отключён)
     minReserve: 0.30,            // гарантированный аварийный запас бака при выезде и на заправке
-    evacLootKeep: 0.5,           // эвакуация без рекламы сохраняет 50% лута забега (монеты и биомасса)
+    evacLootKeep: 0.5,           // эвакуация без рекламы сохраняет 50% лута забега (монеты и груз багажника)
     canister: { amount: 0.15, chance: [0, 0.02, 0.05, 0.08, 0.11] }, // канистра: доля бака; шанс в чанке по зонам
     pad: { x: 0, y: 100, r: 44, rate: 30 },          // площадка заправки на базе: позиция, радиус, перекачка ед/с
     depot: {                     // резервуар постройки «Заправка» по уровням 0…5
@@ -769,6 +791,9 @@ const CFG = {
     { id: 'tank', ic: '⛽', nm: 'Бензобак', max: 10, base: 50, growth: 1.45,
       ds: l => `бак +${l * 12}% · расход −${l * 3}%`,
       apply: (s, l) => { s.fuelMax *= 1 + 0.12 * l; s.fuelBurn *= 1 - 0.03 * l; } },
+    { id: 'cargo', ic: '🧺', nm: 'Багажник', max: 10, base: 50, growth: 1.45,
+      ds: l => `вместимость +${l * 15}%`,
+      apply: (s, l) => { s.cargoCap *= 1 + 0.15 * l; } },
   ],
   // --- v1.0: машины. У каждой свои базовые характеристики, вид и отдельная прокачка в гараже ---
   VEHICLES: {
@@ -877,7 +902,7 @@ const elEnd = document.getElementById('endscreen');
 function baseStats(vid) {
   if (!vid) { try { vid = SAVE.selected; } catch (e) { vid = 'tractor'; } } // SAVE может быть ещё не загружен
   const v = (CFG.VEHICLES[vid] || CFG.VEHICLES.tractor).stats, F = CFG.FUEL.vehicles[vid] || CFG.FUEL.vehicles.tractor;
-  return { ...v, fuelMax: F.tank, fuelBurn: F.burn };
+  return { ...v, fuelMax: F.tank, fuelBurn: F.burn, cargoCap: (CFG.HARVEST.cargo[vid] || CFG.HARVEST.cargo.tractor) };
 }
 // Бонусы базы-городка ко всем машинам
 function townLv(id) { try { return (SAVE.town && SAVE.town[id]) || 0; } catch (e) { return 0; } }
@@ -927,9 +952,9 @@ const SAVE_DEFAULT = { bestLoop: 1, bossKills: 0, bestDist: 0, coins: 0, noAds: 
   wrecks: [],                    // места гибели последних забегов: {x, y, a, veh, loop, wave, kills, ts}
   depot: { fuel: 150, ts: 0 },  // резервуар заправки и время последнего пополнения (Date.now)
   vehicles: { // у каждой машины — своя прокачка
-    tractor: { owned: true,  meta: { header: 0, turret: 0, armor: 0, tank: 0 }, fuel: null },
-    buggy:   { owned: false, meta: { header: 0, turret: 0, armor: 0, tank: 0 }, fuel: null },
-    heavy:   { owned: false, meta: { header: 0, turret: 0, armor: 0, tank: 0 }, fuel: null },
+    tractor: { owned: true,  meta: { header: 0, turret: 0, armor: 0, tank: 0, cargo: 0 }, fuel: null },
+    buggy:   { owned: false, meta: { header: 0, turret: 0, armor: 0, tank: 0, cargo: 0 }, fuel: null },
+    heavy:   { owned: false, meta: { header: 0, turret: 0, armor: 0, tank: 0, cargo: 0 }, fuel: null },
   },
   runs: 0, wins: 0, bestWave: 0, totalKills: 0, totalCoins: 0 };
 let SAVE = loadSave();
@@ -1024,7 +1049,7 @@ async function cloudWrite() {
 function updateCloudLabel() {
   const el = document.getElementById('ver'); if (!el) return;
   const m = { local: '', loading: ' ☁…', saving: ' ☁↑', synced: ' ☁✓', error: ' ☁!' };
-  el.textContent = 'v1.9.3' + (m[cloud.state] || '');
+  el.textContent = 'v2.1.1' + (m[cloud.state] || '');
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) cloudWrite(); });
 
@@ -1107,7 +1132,7 @@ const chunks = new Map();          // key "cx,cy" → { cx, cy, canvas, ctx, pla
 const canMemory = new Set();     // подобранные канистры (ключи чанков) — на весь забег
 const barrelMemory = new Set();  // взорванные бочки — на весь забег
 const blasts = [];               // очередь взрывов (цепные реакции)
-const cutMemory = new Map();       // key → Set индексов срезанных растений (переживает выгрузку чанка)
+const cutMemory = new Map();       // key → Map(индекс растения → время скоса) (переживает выгрузку чанка)
 let worldSeed = 12345, frameNo = 0, chunkGenThisFrame = 0;
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function chunkRng(cx, cy, salt = 0) { return mulberry32((cx * 73856093) ^ (cy * 19349663) ^ (worldSeed + salt * 83492791)); }
@@ -1126,7 +1151,7 @@ function zoneAt(x, y) {
 // «Сила» машины для сравнения с рекомендацией зоны: уровень забега + эволюция + постоянная прокачка
 function powerLevel() {
   const m = curMeta(T.veh);
-  return level + T.evo * 2 + Math.floor(((m.header || 0) + (m.turret || 0) + (m.armor || 0)) / 3)
+  return level + Math.round(T.evo * 2 / 3) + Math.floor(((m.header || 0) + (m.turret || 0) + (m.armor || 0)) / 3)
     + Math.floor((townLv('workshop') + townLv('armory') + townLv('defense')) / 3); // постройки базы тоже делают машину сильнее
 }
 function getChunk(cx, cy, gen) {
@@ -1253,7 +1278,7 @@ function genChunk(cx, cy) {
     for (let x = Math.ceil(px / 24) * 24; x <= px + w; x += 24) for (let y = py; y <= py + h; y += 19) {
       const pl = { x: x + rr_(-2, 2), y: y + rr_(-2, 2), s: rr_(7.5, 10.5), rot: rr_(0, 6.28), alive: true, idx: idx++, key: cx + ',' + cy };
       if (distFromBase(pl.x, pl.y) < CFG.SAFE_R + 20) continue;
-      if (cut && cut.has(pl.idx)) { pl.alive = false; cutPlantOnBg(pl, c); } else drawPlant(c, pl);
+      if (cut && cut.has(pl.idx) && !regrown(cut.get(pl.idx), pl)) { pl.alive = false; cutPlantOnBg(pl, c); } else { if (cut) cut.delete(pl.idx); drawPlant(c, pl); }
       ch.plants.push(pl);
     }
   }
@@ -2179,6 +2204,7 @@ function updateHpHud() {
 }
 function playerDie() {
   T.dead = true; T.hp = 0; runOver = true;
+  if (T.cargo > 0) { stats.cargoLost = Math.round(T.cargo); logEvent('cargo_lost', { cargo: stats.cargoLost }); T.cargo = 0; }
   // остов машины останется на карте в следующих забегах
   SAVE.wrecks.push({ x: Math.round(T.x), y: Math.round(T.y), a: Math.round(T.a * 100) / 100, veh: T.veh, loop, wave: globalWave(), kills, ts: Date.now() });
   if (SAVE.wrecks.length > CFG.WRECKS_MAX) SAVE.wrecks.splice(0, SAVE.wrecks.length - CFG.WRECKS_MAX);
@@ -2721,8 +2747,9 @@ function cutCrops() {
       const L = toLocal(p.x, p.y);
       if (Math.abs(L.lx) < hw && L.f > f0 - 4 && L.f < f1 + 4) {
         p.alive = false; cutPlantOnBg(p); cropsCut++;
-        if (!cutMemory.has(p.key)) cutMemory.set(p.key, new Set());
-        cutMemory.get(p.key).add(p.idx);
+        if (!cutMemory.has(p.key)) cutMemory.set(p.key, new Map());
+        cutMemory.get(p.key).set(p.idx, gameTime); // время скоса — для отрастания
+        cargoAdd(CFG.HARVEST.perPlant * zoneAt(p.x, p.y).bio);
         const side = L.lx >= 0 ? 1 : -1, rX = Math.cos(T.a), rY = Math.sin(T.a);
         for (let k = 0; k < 3; k++) {
           const sp = rand(40, 130);
@@ -2827,14 +2854,14 @@ function collectCache(p) {
   burst('coin', 8, Math.ceil(C.coins * k / 8));
   burst('xp', 8, Math.ceil(C.xp * Z.xp * loopK().xp / 8));
   for (let q = 0; q < 3; q++) addPart({ kind: 'ring', x: p.x, y: p.y, size: 20, grow: 220 + q * 80, color: '#7ee8ff', life: 0.45, fade: 0.45 });
-  showBanner('ТАЙНИК ВСКРЫТ!', `зона ${p.zi} · биомасса, монеты, опыт`, 'evo');
+  showBanner('ТАЙНИК ВСКРЫТ!', `зона ${p.zi} · мешки урожая, монеты, опыт`, 'evo');
   [660, 880, 1100].forEach((f, i) => tone('triangle', f, f * 1.5, 0.12, 0.2 * CFG.SFX_VOLUME, i * 0.06));
   logEvent('poi_cache', { zone: p.zi });
 }
 function poiMiniKilled(e) {
   const p = pois.get(e.poi); if (!p) return;
   p.cleared = true; p.mini = null; stats.poiCleared++;
-  showBanner('МАТКА ПОВЕРЖЕНА!', 'ящик улучшения · биомасса · монеты', 'evo');
+  showBanner('МАТКА ПОВЕРЖЕНА!', 'ящик улучшения · монеты', 'evo');
   logEvent('poi_nest', { zone: p.zi, kind: e.type });
 }
 function updatePois(dt) {
@@ -2900,7 +2927,7 @@ function trackZone() {
     const pw = powerLevel(), weak = pw < zz.rec;
     if (i === 1) showBanner(`ЗОНА 1: ${Z.name.toUpperCase()}`, 'волна пошла · база — ремонт', '');
     else if (weak) showBanner(`⚠ ЗОНА ${i}: ${Z.name.toUpperCase()}`, `сила ${pw} из ${zz.rec} · враги бьют ×${zz.dmg.toFixed(1)}`, 'danger');
-    else showBanner(`ЗОНА ${i}: ${Z.name.toUpperCase()}`, `опыт ×${zz.xp.toFixed(1)} · биомасса ×${zz.bio.toFixed(1)} · монеты`, i >= 3 ? 'danger' : '');
+    else showBanner(`ЗОНА ${i}: ${Z.name.toUpperCase()}`, `опыт ×${zz.xp.toFixed(1)} · урожай ×${zz.bio.toFixed(1)} · монеты`, i >= 3 ? 'danger' : '');
     tone('triangle', 220 + i * 80, 440 + i * 80, 0.25, 0.2 * CFG.SFX_VOLUME);
   }
   logEvent('zone', { zone: i, name: Z.name, dist: Math.round(d) });
@@ -3081,20 +3108,15 @@ function dropLoot(e) {
   let total = Math.round((e.mini ? CFG.POI.miniXp : (CFG.XP[e.type] || 1) * (e.elite ? CFG.ELITE_XP_MULT : 1)) * loopK().xp * (e.zxp || 1));
   const orbs = Math.min(36, Math.max(1, Math.ceil(total / CFG.XP_ORB_MAX)));
   for (let i = 0; i < orbs; i++) { const v = Math.ceil(total / (orbs - i)); total -= v; spawn('xp', v); }
-  if (e.elite) spawn('bio', Math.max(2, Math.round(2 * (e.zbio || 1))));
   // монеты: шанс растёт с зоной, элитки в дальних зонах — всегда
   const zi = e.zi || 0;
   if (zi >= 2 && (e.elite || Math.random() < (e.zcoin || 0) * (e.type === 'armored' ? 4 : 1))) spawn('coin', zi * 2 + (e.elite ? zi : 0));
   if (e.mini) {
     const P = CFG.POI.nest, k = e.zbio || 1;
-    for (let i = 0; i < 8; i++) spawn('bio', Math.ceil(P.bio * k / 8));
     for (let i = 0; i < 6; i++) spawn('coin', Math.ceil(P.coins * k / 6));
     spawn('chest', 1);
   }
-  if (Math.random() < bioChance) {
-    if (boss) for (let i = 0; i < 15; i++) spawn('bio', Math.ceil(bioVal / 15)); // ценный дроп — дождь биомассы
-    else spawn('bio', Math.max(1, Math.round(bioVal * Math.sqrt(e.zxp || 1))));
-  }
+  // v2.0: биомасса с врагов больше не падает — добыча идёт со сбора урожая
 }
 function updatePickups(dt) {
   for (let i = pickups.length - 1; i >= 0; i--) {
@@ -3117,7 +3139,7 @@ function updatePickups(dt) {
         pendingLevels++; addFloat(T.x, T.y - 56, 'ЯЩИК УЛУЧШЕНИЯ!', '#ffd23a', 14); logEvent('chest', { level });
         if (!paused && !runOver) openLevelUp();
       }
-      else addBiomass(bioGain(p.value));
+      else cargoAdd(p.value, true); // мешки урожая из тайников — в багажник
       playPickup(p.type === 'bio');
     }
   }
@@ -3185,7 +3207,92 @@ function gainXp(v) {
   if (pendingLevels > 0 && !paused && !runOver) openLevelUp();
 }
 
-/* ---------------- Бункер биомассы и эволюция ---------------- */
+/* ---------------- v2.0: Урожай, багажник и выгрузка на базе ---------------- */
+// Растение отрастает только по метке нового цикла (regrowOnLoop), со временем — нет
+const REGROW_MARK = -1e9;
+function regrown(tCut) { return tCut <= REGROW_MARK; }
+let regrowTick = 0;
+function updateRegrow(dt) {
+  regrowTick -= dt; if (regrowTick > 0) return; regrowTick = 1;
+  let n = 0;
+  for (const ch of chunks.values()) {
+    const cut = cutMemory.get(ch.cx + ',' + ch.cy); if (!cut || !cut.size) continue;
+    for (const pl of ch.plants) {
+      if (pl.alive || !cut.has(pl.idx) || !regrown(cut.get(pl.idx), pl)) continue;
+      pl.alive = true; cut.delete(pl.idx); drawPlant(ch.ctx, pl); n++;
+      if (n < 6 && Math.abs(pl.x - T.x) < 260 && Math.abs(pl.y - T.y) < 420)
+        for (let k = 0; k < 3; k++) addPart({ kind: 'leaf', x: pl.x, y: pl.y, z: 2, vx: rand(-20, 20), vy: rand(-20, 20), vz: rand(40, 90), rot: rand(0, 6.28), vr: rand(-6, 6), size: rand(1.2, 2), color: pick(['#8fd84a', '#c6f25a']), life: 0.7, fade: 0.4 });
+    }
+  }
+}
+// Новый цикл: часть скошенного отрастает сразу
+function regrowOnLoop() {
+  const k = CFG.HARVEST.loopRegrow; let n = 0;
+  for (const cut of cutMemory.values()) for (const [idx] of cut) if (Math.random() < k) { cut.set(idx, REGROW_MARK); n++; }
+  regrowTick = 0; logEvent('regrow_loop', { plants: n });
+}
+let cargoFloatAcc = 0, cargoFloatT = 0, cargoFullT = -9, cargoFullWarned = false;
+function cargoAdd(v, loud) {
+  const cap = S.cargoCap;
+  if (T.cargo >= cap - 1e-6) { // полон — урожай пропадает
+    if (gameTime - cargoFullT > 1.6) { cargoFullT = gameTime; addFloat(T.x, T.y - 62, '🧺 ПОЛОН — НА БАЗУ!', '#ffb03a', 12); }
+    return 0;
+  }
+  const add = Math.min(v, cap - T.cargo); T.cargo += add; stats.harvested += add;
+  cargoFloatAcc += add;
+  if (loud || gameTime - cargoFloatT > 0.45) { if (cargoFloatAcc >= 1) addFloat(T.x + rand(-14, 14), T.y - 46, '+' + Math.round(cargoFloatAcc) + ' 🌾', '#ffe06a', 11); cargoFloatAcc = 0; cargoFloatT = gameTime; }
+  if (T.cargo >= cap - 1e-6 && !cargoFullWarned) {
+    cargoFullWarned = true;
+    showBanner('🧺 БАГАЖНИК ПОЛОН', 'вези урожай на базу — стрелка укажет путь', 'danger');
+    tone('square', 660, 440, 0.22, 0.14 * CFG.SFX_VOLUME); tone('square', 440, 330, 0.22, 0.12 * CFG.SFX_VOLUME, 0.18);
+    logEvent('cargo_full', { cap: Math.round(cap) });
+  }
+  updateCargoHud();
+  return add;
+}
+const elCargo = document.getElementById('cargo'), elCargoFill = document.getElementById('cargofill'), elCargoTag = document.getElementById('cargotag'), elCargoPanel = document.getElementById('cargopanel');
+function updateCargoHud() {
+  const cap = S.cargoCap || 1, full = T.cargo >= cap - 1e-6;
+  elCargo.textContent = `${Math.floor(T.cargo || 0)}/${Math.round(cap)}`;
+  elCargoFill.style.width = clamp((T.cargo || 0) / cap, 0, 1) * 100 + '%';
+  elCargoPanel.classList.toggle('full', full && !T.unloading);
+  elCargoPanel.classList.toggle('unload', !!T.unloading);
+  elCargoTag.textContent = T.unloading ? 'ВЫГРУЗКА…' : full ? 'ПОЛОН → БАЗА' : 'БАГАЖНИК';
+}
+// Выгрузка на базе: весь груз уходит на склад (этапы эволюции машины)
+let unloadAcc = 0, unloadSfxT = 0, unloadTotal = 0;
+function updateUnload(dt) {
+  if (T.dead) return;
+  if (!inSafe() || T.cargo <= 0.001) { if (T.unloading) finishUnload(); return; }
+  if (!T.unloading) { T.unloading = true; T.unloadRate = Math.max(CFG.HARVEST.unloadMin, T.cargo / CFG.HARVEST.unloadTime); unloadTotal = 0; addFloat(T.x, T.y - 70, '🧺 ВЫГРУЗКА', '#c6f25a', 13); logEvent('unload_start', { cargo: Math.round(T.cargo) }); }
+  const d = Math.min(T.cargo, T.unloadRate * dt);
+  T.cargo -= d; unloadAcc += d;
+  if (T.cargo < 0.001) { unloadAcc += T.cargo; T.cargo = 0; }
+  const whole = Math.floor(unloadAcc);
+  if (whole > 0) { unloadAcc -= whole; const g = bioGain(whole); unloadTotal += g; addBiomass(g); }
+  // зёрна летят из багажника к складу в центре базы
+  for (let k = 0; k < 3; k++) {
+    const a = Math.atan2(-T.y, -T.x) + rand(-0.4, 0.4), sp = rand(160, 300);
+    addPart({ kind: 'spark', x: T.x + rand(-10, 10), y: T.y + rand(-10, 10), z: 14, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(60, 140), rot: a, vr: 0, size: rand(1.4, 2.4), color: pick(['#ffe06a', '#d9a52a', '#f6d27a', '#c6f25a']), life: rand(0.35, 0.6), fade: 0.3 });
+  }
+  unloadSfxT -= dt;
+  if (unloadSfxT <= 0 && actx) { unloadSfxT = 0.075; const f = 520 + (1 - T.cargo / Math.max(1, S.cargoCap)) * 500; tone('triangle', f, f * 1.15, 0.05, 0.07 * CFG.SFX_VOLUME); }
+  if (T.cargo <= 0) finishUnload();
+  updateCargoHud();
+}
+function finishUnload() {
+  if (unloadAcc > 0.5) { const g = bioGain(Math.round(unloadAcc)); unloadTotal += g; addBiomass(g); }
+  unloadAcc = 0; T.unloading = false; cargoFullWarned = false;
+  if (unloadTotal > 0) {
+    addFloat(T.x, T.y - 84, `+${unloadTotal} 🌾 НА СКЛАД`, '#c6f25a', 15);
+    addPart({ kind: 'ring', x: T.x, y: T.y, size: 20, grow: 260, color: '#c6f25a', life: 0.4, fade: 0.4 });
+    if (actx) [523, 659, 784].forEach((f, i) => tone('square', f, f, 0.1, 0.1 * CFG.SFX_VOLUME, i * 0.07));
+    logEvent('unload', { delivered: unloadTotal, total: stats.bio });
+  }
+  unloadTotal = 0; updateCargoHud();
+}
+
+/* ---------------- Склад урожая на базе и эволюция ---------------- */
 function addBiomass(v) {
   biomass += v; stats.bio += v;
   while (CFG.EVO[T.evo] && biomass >= CFG.EVO[T.evo].at) evolve();
@@ -3193,11 +3300,11 @@ function addBiomass(v) {
 }
 function updateBioHud() {
   const next = CFG.EVO[T.evo], prev = T.evo > 0 ? CFG.EVO[T.evo - 1].at : 0;
-  const roman = ['I', 'II', 'III', 'IV'][T.evo];
+  const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][T.evo];
   if (next) {
     elBio.textContent = `${biomass}/${next.at}`;
     elBioFill.style.width = clamp((biomass - prev) / (next.at - prev), 0, 1) * 100 + '%';
-    elEvoTag.textContent = `БУНКЕР · СТАДИЯ ${roman}`;
+    elEvoTag.textContent = `СКЛАД · СТАДИЯ ${roman}`;
   } else {
     elBio.textContent = biomass; elBioFill.style.width = '100%';
     elEvoTag.textContent = `СТАДИЯ ${roman} · МАКС`;
@@ -3237,9 +3344,6 @@ function bossDefeated(e) {
   // вся мелочь на поле лопается
   for (const o of enemies) if (!o.dead && o !== e) { o.dead = true; stampSplat(o.x, o.y, o.r * 0.7, pick(ENEMY_STYLE[o.type].goo)); for (let k = 0; k < 4; k++) addPart({ kind: 'goo', x: o.x, y: o.y, z: 4, vx: rand(-80, 80), vy: rand(-80, 80), vz: rand(50, 150), rot: 0, vr: 0, size: 2, color: pick(ENEMY_STYLE[o.type].goo), life: 1, fade: 0.3 }); }
   eshots.length = 0; hazards.length = 0;
-  // ценный дроп: дождь биомассы растёт с циклом
-  const bio = CFG.LOOP_REWARD.bio * loop;
-  for (let i = 0; i < 10; i++) { const a = rand(0, 6.28), sp = rand(80, 300); pickups.push({ type: 'bio', value: Math.ceil(bio / 10), x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: rand(0, 6), delay: 0.6, magnet: false }); }
   setTimeout(() => { for (const p of pickups) { p.magnet = true; p.delay = 0; } }, 900);
   tone('sawtooth', 200, 40, 1.2, 0.4 * CFG.SFX_VOLUME);
   [523, 659, 784, 1047, 1319].forEach((f, i) => tone('triangle', f, f, 0.25, 0.25 * CFG.SFX_VOLUME, 0.5 + i * 0.11));
@@ -3289,7 +3393,7 @@ document.getElementById('cashout').addEventListener('click', () => {
   showEnd(true);
 });
 function startNextLoop() {
-  loop++; WAVES = buildLoopWaves(loop);
+  loop++; WAVES = buildLoopWaves(loop); regrowOnLoop();
   waveIdx = 0; waveTime = 0; inBreak = true; breakTimer = CFG.LOOP.breakTime; boss = null; runOver = false; surgeTimer = 7;
   T.hp = Math.min(S.maxHp, T.hp + S.maxHp * CFG.LOOP.heal); updateHpHud();
   // новая карта: поле перекрашивается под сектор и засевается заново (чанки пересоздаются)
@@ -3304,7 +3408,7 @@ function startNextLoop() {
 }
 
 /* ---------------- Экран итогов и рестарт ---------------- */
-const stats = { bio: 0, bossKilled: false, maxCombo: 0, jams: 0, bossKills: 0, wavesCleared: 0, maxDist: 0, lootCoins: 0, poiCleared: 0 };
+const stats = { bio: 0, harvested: 0, cargoLost: 0, bossKilled: false, maxCombo: 0, jams: 0, bossKills: 0, wavesCleared: 0, maxDist: 0, lootCoins: 0, poiCleared: 0 };
 let reviveUsed = false, rewardBase = 0, rewardX2 = false, runFinalized = true, runWon = false;
 function calcReward(win) {
   const E = CFG.ECONOMY;
@@ -3341,7 +3445,7 @@ function showEnd(win) {
   const cells = [
     ['🪲 ' + kills, 'сбрито врагов'], ['🔁 LOOP ' + loop, sector().title],
     ['🌊 ' + gw, 'волна (всего)'], ['☠ ' + stats.bossKills, 'боссов повержено'],
-    ['🧪 ' + stats.bio, 'биомасса собрана'], ['⭐ ' + level, 'уровень'],
+    ['🌾 ' + stats.bio, 'урожай на склад'], ['⭐ ' + level, 'уровень'],
     ['📍 ' + fmtDist(stats.maxDist), 'дальше всего от базы'], ['⏱ ' + mm + ':' + ss, 'время забега'],
   ];
   document.getElementById('endstats').innerHTML = cells.map(([b, s]) => `<div class="st"><b>${b}</b><span>${s}</span></div>`).join('');
@@ -3459,7 +3563,7 @@ let mode = 'garage', garageA = 0, garageVid = 'tractor', garageTab = 'cars', fla
 function townDesc(id, l) {
   const C = CFG.TOWN, p = v => Math.round(v * 100);
   if (id === 'workshop') return `❤+${p(C.workshop.hp * l)}% ⚡+${p(C.workshop.speed * l)}% 🔧${CFG.SAFE_REGEN + C.workshop.regen * l}/с`;
-  if (id === 'storage') return `🪙+${p(C.storage.coins * l)}% 🧪+${p(C.storage.bio * l)}% старт ${C.storage.startBio * l}🧪${C.storage.startLevels[l] ? ' +' + C.storage.startLevels[l] + 'ур' : ''}`;
+  if (id === 'storage') return `🪙+${p(C.storage.coins * l)}% 🌾+${p(C.storage.bio * l)}% старт ${C.storage.startBio * l}🌾${C.storage.startLevels[l] ? ' +' + C.storage.startLevels[l] + 'ур' : ''}`;
   if (id === 'armory') return `урон +${p(C.armory.dmg * l)}% темп +${p(C.armory.rate * l)}% 🗡+${p(C.armory.header * l)}%`;
   if (id === 'fuel') { const D = CFG.FUEL.depot; return `резервуар ${D.cap[l]} · +${D.perCycle[l]} / ${D.cycleMin[l]} мин`; }
   return l ? `🛡+${p(C.defense.armor * l)}% ${4 + l} вышек, урон ${C.defense.towerDmg + l}${l >= 5 ? ', щит' : l >= 3 ? ', стена' : ''}` : 'забор, вышки без орудий';
@@ -3467,7 +3571,7 @@ function townDesc(id, l) {
 function townNext(id, l) { // что даст следующий уровень (l → l+1)
   const C = CFG.TOWN, p = v => Math.round(v * 100), n = l + 1;
   if (id === 'workshop') return `→ +${p(C.workshop.hp)}% ❤ +${p(C.workshop.speed)}% ⚡ +${C.workshop.regen} 🔧`;
-  if (id === 'storage') { const dl = (C.storage.startLevels[n] || 0) - (C.storage.startLevels[l] || 0); return `→ +${p(C.storage.coins)}% 🪙 +${p(C.storage.bio)}% 🧪 +${C.storage.startBio}🧪${dl ? ' +1ур' : ''}`; }
+  if (id === 'storage') { const dl = (C.storage.startLevels[n] || 0) - (C.storage.startLevels[l] || 0); return `→ +${p(C.storage.coins)}% 🪙 +${p(C.storage.bio)}% 🌾 +${C.storage.startBio}🌾${dl ? ' +1ур' : ''}`; }
   if (id === 'armory') return `→ урон +${p(C.armory.dmg)}% темп +${p(C.armory.rate)}% 🗡+${p(C.armory.header)}%`;
   if (id === 'fuel') { const D = CFG.FUEL.depot; return `→ ${D.cap[n]} · +${D.perCycle[n]} / ${D.cycleMin[n]} мин`; }
   return `→ ${n === 1 ? 'орудия на вышках' : '+1 вышка, урон +1'}${n === 3 ? ', стена' : n === 5 ? ', щит' : ''}`;
@@ -3546,7 +3650,7 @@ function renderGarageUI() {
   const V = VH(garageVid), owned = SAVE.vehicles[garageVid].owned, sel = SAVE.selected === garageVid;
   const idx = CFG.VEHICLE_ORDER.indexOf(garageVid) + 1;
   document.getElementById('vname').textContent = `${owned ? '' : '🔒 '}${V.name}`;
-  document.getElementById('vdesc').textContent = `${idx}/${CFG.VEHICLE_ORDER.length} · ${V.desc}${owned ? ` · ⛽ ${Math.round(savedFuel(garageVid))}/${Math.round(runStats(garageVid).fuelMax)}` : ''}`;
+  document.getElementById('vdesc').textContent = `${idx}/${CFG.VEHICLE_ORDER.length} · ${V.desc}${owned ? ` · ⛽ ${Math.round(savedFuel(garageVid))}/${Math.round(runStats(garageVid).fuelMax)}` : ''} · 🧺 ${Math.round(runStats(garageVid).cargoCap)}`;
   const st = runStats(garageVid);
   document.getElementById('vstats').innerHTML = VSTATS.map(([n, f]) => `<div class="vs"><span>${n}</span><div class="bar"><i style="width:${Math.round(clamp(f(st), 0.04, 1) * 100)}%"></i></div></div>`).join('');
   const act = document.getElementById('vact');
@@ -3723,7 +3827,7 @@ const DEBUG_ACTIONS = {
   'к боссу': () => { if (mode === 'run' && !runOver && !WAVES[waveIdx].boss) { waveIdx = WAVES.length - 1; inBreak = true; breakTimer = 0.3; } },
   'след.цикл': () => { if (mode === 'run' && !ended) { if (boss) damageEnemy(boss, 1e9, 'bullet'); else if (!paused) { runOver = true; openSectorModal(); } } },
   'след.волна': () => { if (mode === 'run' && !runOver && !WAVES[waveIdx].boss) { waveIdx++; inBreak = true; breakTimer = 0.3; } },
-  '+50🧪': () => mode === 'run' && addBiomass(50),
+  '+50🌾': () => mode === 'run' && cargoAdd(50, true),
   '+XP': () => mode === 'run' && gainXp(xpNeed - xp),
   'убить босса': () => boss && damageEnemy(boss, 99999, 'bullet'),
   'умереть': () => mode === 'run' && (T.iframes = 0, damagePlayer(99999, T.x, T.y)),
@@ -3780,7 +3884,7 @@ function resetGame() {
   Object.assign(S, runStats());
   for (const k in upLevels) delete upLevels[k];
   Object.assign(T, JSON.parse(JSON.stringify(T_START)));
-  T.veh = SAVE.selected; T.hp = S.maxHp;
+  T.veh = SAVE.selected; T.hp = S.maxHp; T.cargo = 0; T.unloading = false; unloadAcc = 0; cargoFullWarned = false; regrowTick = 1;
   { // топливо: остаток с прошлого раза, но не меньше аварийного запаса
     const f = savedFuel(T.veh), minR = S.fuelMax * CFG.FUEL.minReserve;
     T.fuel = Math.max(f, minR); T.pumping = 0;
@@ -3790,7 +3894,7 @@ function resetGame() {
   enemies.length = 0; bullets.length = 0; pickups.length = 0; parts.length = 0; floats.length = 0; eshots.length = 0;
   kills = 0; eliteKills = 0; cropsCut = 0; hitstop = 0; trauma = 0; combo = 0; comboTimer = 0;
   xp = 0; totalXp = 0; level = 1; xpNeed = CFG.XP_BASE; biomass = 0; pendingLevels = 0;
-  stats.bio = 0; stats.bossKilled = false; stats.maxCombo = 0; stats.jams = 0; stats.bossKills = 0; stats.wavesCleared = 0; surgeTimer = 5; surgeWarn = null;
+  stats.bio = 0; stats.harvested = 0; stats.cargoLost = 0; stats.bossKilled = false; stats.maxCombo = 0; stats.jams = 0; stats.bossKills = 0; stats.wavesCleared = 0; surgeTimer = 5; surgeWarn = null;
   waveIdx = 0; waveTime = 0; inBreak = true; breakTimer = CFG.FIRST_WAVE_DELAY; boss = null;
   lastWheel = null;
   // новое поле: новый сид мира, посевы и следы с нуля
@@ -3798,7 +3902,7 @@ function resetGame() {
   cam.x = T.x; cam.y = T.y - 80;
   elKills.textContent = '0'; elCrops.textContent = '0'; elCombo.classList.remove('show');
   elEnd.classList.remove('open'); elLevelUp.classList.remove('open');
-  buildWaveBar(); updateXpHud(); updateBioHud(); updateHpHud(); updateWaveHud(); updateLoopHud();
+  buildWaveBar(); updateXpHud(); updateBioHud(); updateCargoHud(); updateHpHud(); updateWaveHud(); updateLoopHud();
   spawnOpening();
   // бонусы склада: стартовая биомасса и стартовые улучшения
   const ls = townLv('storage'), sb = CFG.TOWN.storage.startBio * ls, sl = CFG.TOWN.storage.startLevels[ls] || 0;
@@ -3946,22 +4050,22 @@ function openEvac() {
   if (!fuelEmpty() || inSafe() || T.dead || ended) return;
   paused = true; joy.active = false; joy.id = -1; joy.vx = joy.vy = 0; for (const k in keys) keys[k] = false;
   const keep = CFG.FUEL.evacLootKeep;
-  document.getElementById('evacinfo').innerHTML = `Без рекламы теряется ${Math.round((1 - keep) * 100)}% лута забега: <b>−${Math.floor(stats.lootCoins) - Math.floor(stats.lootCoins * keep)} 🪙</b> и <b>−${Math.round(stats.bio * (1 - keep))} 🧪</b>`;
+  document.getElementById('evacinfo').innerHTML = `Без рекламы теряется ${Math.round((1 - keep) * 100)}% лута забега: <b>−${Math.floor(stats.lootCoins) - Math.floor(stats.lootCoins * keep)} 🪙</b> и <b>−${Math.floor(T.cargo) - Math.floor(T.cargo * keep)} 🌾</b> из багажника`;
   document.getElementById('evacpay').textContent = `Эвакуация −${Math.round((1 - keep) * 100)}%`;
   elEvacModal.classList.add('open');
 }
 function doEvac(lossless) {
   elEvacModal.classList.remove('open');
-  const keep = lossless ? 1 : CFG.FUEL.evacLootKeep, lc = Math.floor(stats.lootCoins), lb = stats.bio;
-  stats.lootCoins = Math.floor(stats.lootCoins * keep); stats.bio = Math.floor(stats.bio * keep);
+  const keep = lossless ? 1 : CFG.FUEL.evacLootKeep, lc = Math.floor(stats.lootCoins), cg = Math.floor(T.cargo);
+  stats.lootCoins = Math.floor(stats.lootCoins * keep); T.cargo = Math.floor(T.cargo * keep); // остаток груза выгрузится на базе
   elCrops.textContent = stats.lootCoins;
   addPart({ kind: 'ring', x: T.x, y: T.y, size: 20, grow: 300, color: '#5ab8ff', life: 0.4, fade: 0.4 });
   for (let k = 0; k < 16; k++) addPart({ kind: 'smoke', x: T.x + rand(-25, 25), y: T.y + rand(-25, 25), vx: rand(-30, 30), vy: rand(-30, 30), size: rand(5, 10), life: 1, fade: 1 });
   const P = CFG.FUEL.pad; T.x = P.x; T.y = P.y; T.vx = T.vy = 0; T.a = 0; cam.x = T.x; cam.y = T.y - 80; lastWheel = null;
   T.iframes = 1.5; paused = false; last = performance.now();
-  showBanner('🚁 ЭВАКУАЦИЯ', lossless ? 'лут сохранён полностью' : `потеряно: ${lc - stats.lootCoins} 🪙, ${lb - stats.bio} 🧪`, 'evo');
+  showBanner('🚁 ЭВАКУАЦИЯ', lossless ? 'лут сохранён полностью' : `потеряно: ${lc - stats.lootCoins} 🪙, ${cg - Math.floor(T.cargo)} 🌾 из багажника`, 'evo');
   tone('sawtooth', 90, 180, 0.6, 0.2 * CFG.SFX_VOLUME);
-  logEvent('evac', { lossless, coinsLost: lc - stats.lootCoins, bioLost: lb - stats.bio });
+  logEvent('evac', { lossless, coinsLost: lc - stats.lootCoins, cargoLost: cg - Math.floor(T.cargo) });
 }
 elEvacBtn.addEventListener('pointerdown', e => { e.stopPropagation(); });
 elEvacBtn.addEventListener('click', e => { e.stopPropagation(); initAudio(); openEvac(); });
@@ -4147,6 +4251,8 @@ function updateTractor(dt) {
   if (!T.dead && inSafe() && T.hp < S.maxHp) { T.hp = Math.min(S.maxHp, T.hp + townRegen() * dt); if ((frameNo & 7) === 0) updateHpHud(); }
   trackZone();
   updateFuel(dt);
+  updateUnload(dt);
+  updateRegrow(dt);
   updateBarrels(dt);
   T.speed = Math.hypot(T.vx, T.vy);
   T.steer += (clamp(T.angVel * 0.18, -0.5, 0.5) - T.steer) * Math.min(1, dt * 10);
@@ -4358,11 +4464,11 @@ function visFlags() {
   const m = curMeta(T.veh);
   return {
     bumper: T.evo >= 1 || m.armor >= 2,
-    scythes: T.evo >= 1 || m.header >= 4,
-    skirts: T.evo >= 2 || m.armor >= 5,
-    turretShield: T.evo >= 2 || m.turret >= 4,
-    plates: T.evo >= 3 || m.armor >= 8,
-    darkHeader: T.evo >= 3 || m.header >= 8,
+    scythes: T.evo >= 2 || m.header >= 4,
+    skirts: T.evo >= 3 || m.armor >= 5,
+    turretShield: T.evo >= 5 || m.turret >= 4,
+    plates: T.evo >= 6 || m.armor >= 8,
+    darkHeader: T.evo >= 8 || m.header >= 8,
   };
 }
 function drawTractor() {
@@ -4735,14 +4841,15 @@ function render() {
   drawBullets();
   drawParts();
   drawFloats();
-  if (mode === 'run' && !T.dead && T.fuel < S.fuelMax * CFG.FUEL.lowWarn && !inSafe()) { // мало топлива — стрелка к базе
+  const cargoFull = T.cargo >= S.cargoCap - 1e-6, fuelLow = T.fuel < S.fuelMax * CFG.FUEL.lowWarn;
+  if (mode === 'run' && !T.dead && (fuelLow || cargoFull) && !inSafe()) { // мало топлива или полный багажник — стрелка к базе
     const P = CFG.FUEL.pad, a = Math.atan2(P.y - cam.y, P.x - cam.x), d = Math.hypot(P.x - T.x, P.y - T.y);
     if (P.x < x0 || P.x > x0 + CFG.VIEW_W || P.y < y0 || P.y > y0 + viewH) {
       const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 34, x0 + CFG.VIEW_W - 34), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 160, y0 + viewH - 170);
       const blink = Math.sin(performance.now() / 110) > 0, col = blink ? '#ffd23a' : '#ff6a2a';
       ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-8, -13); ctx.lineTo(-3, 0); ctx.lineTo(-8, 13); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-      const t = '⛽ БАЗА ' + fmtDist(d);
+      const t = (fuelLow ? '⛽' : '🧺') + ' БАЗА ' + fmtDist(d);
       ctx.font = '900 11px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(t, ex - Math.cos(a) * 30, ey - Math.sin(a) * 22); ctx.fillStyle = col; ctx.fillText(t, ex - Math.cos(a) * 30, ey - Math.sin(a) * 22);
     }
@@ -4850,7 +4957,8 @@ const Splash = (() => {
     'Совет: бочки рядом взрываются цепочкой — лови «ЦЕПЬ ×3»!',
     'Совет: TURBO-рывок пробивает броню и спасает из окружения.',
     'Совет: чем дальше от базы — тем опаснее, но лут ценнее.',
-    'Совет: бункер с биомассой эволюционирует машину прямо в забеге.',
+    'Совет: вези урожай на базу — выгрузка на склад эволюционирует машину.',
+    'Совет: прокачай багажник в гараже — за один рейс увезёшь больше урожая.',
     'Совет: прокачивай постройки базы — бонусы действуют на все машины.'];
   let W = 0, H = 0, sc = 1, ox = 0, dpr = 1, prog = 0, t0 = performance.now(), done = false, tipI = 0, raf = 0;
   const parts = [];
