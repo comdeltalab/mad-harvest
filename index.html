@@ -471,7 +471,7 @@
     <div class="mbtns"><button class="mno" id="shopno">Отмена</button><button class="mok" id="shopok">КУПИТЬ (тест)</button></div>
     <div class="note">Заглушка покупки: здесь будет Google Play Billing</div>
   </div></div>
-  <div id="ver">v2.2</div>
+  <div id="ver">v2.2.1</div>
   <div id="debug"></div>
 </div>
 
@@ -1056,7 +1056,7 @@ async function cloudWrite() {
 function updateCloudLabel() {
   const el = document.getElementById('ver'); if (!el) return;
   const m = { local: '', loading: ' ☁…', saving: ' ☁↑', synced: ' ☁✓', error: ' ☁!' };
-  el.textContent = 'v2.2' + (m[cloud.state] || '');
+  el.textContent = 'v2.2.1' + (m[cloud.state] || '');
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) cloudWrite(); });
 
@@ -3403,8 +3403,9 @@ function startNextLoop() {
   loop++; WAVES = buildLoopWaves(loop); // v2.2: урожай не восстанавливается — поле скашивается навсегда до конца забега
   waveIdx = 0; waveTime = 0; inBreak = true; breakTimer = CFG.LOOP.breakTime; boss = null; runOver = false; surgeTimer = 7;
   T.hp = Math.min(S.maxHp, T.hp + S.maxHp * CFG.LOOP.heal); updateHpHud();
-  // новая карта: поле перекрашивается под сектор и засевается заново (чанки пересоздаются)
-  resetWorld();
+  // v2.2.1: карта та же (тот же сид), чанки только перерисовываются в палитре нового сектора.
+  // Скошенное, взорванные бочки, канистры и тайники запоминаются до конца забега — заново ничего не вырастает.
+  chunks.clear();
   lastWheel = null;
   buildWaveBar(); updateWaveHud(); updateLoopHud();
   showBanner(`LOOP ${loop}`, `${sector().name} · враги сильнее`, 'evo');
