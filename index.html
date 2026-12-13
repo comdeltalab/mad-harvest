@@ -112,6 +112,9 @@
     font: 900 13px "Trebuchet MS", sans-serif; letter-spacing: -1px; color: #fff8e0; border-radius: 7px; border: 2px solid #2b2418;
     background: rgba(30,26,20,.9); box-shadow: 0 3px 0 rgba(0,0,0,.45); }
   #pausebtn:active { transform: translateY(2px); }
+  /* две вертикальные черточки, нарисованные CSS (символ ❚❚ на iPhone мог отображаться квадратом) */
+  #pausebtn { display: flex; align-items: center; justify-content: center; gap: 22%; }
+  #pausebtn i { display: block; width: 18%; max-width: 6px; height: 52%; border-radius: 2px; background: #fff8e0; box-shadow: 0 1px 0 rgba(0,0,0,.6); }
   .setrow.danger { color: #ffb4a0; border-color: #8a3a2a; background: #3a2220; }
   .mbtns .dangerok { background: linear-gradient(180deg, #ff7a5a, #d0402a); color: #fff3e0; }
   #resetmodal { z-index: 10; }
@@ -357,6 +360,82 @@
   #spltip { width: 100%; max-width: 420px; box-sizing: border-box; padding: 8px 12px; border-radius: 10px; background: rgba(15,11,7,.82); border: 1.5px solid #5a4a30;
     font: 600 13px/1.3 "Trebuchet MS", sans-serif; color: #f2e6c8; text-align: center; min-height: 36px; transition: opacity .3s; }
   #splver { font: 600 11px "Trebuchet MS", sans-serif; color: rgba(255,240,210,.55); }
+
+  /* ================= ГОРИЗОНТАЛЬНЫЙ РЕЖИМ (только забег; вертикальный не меняется) ================= */
+  #wrap.land { width: 100%; height: 100%; aspect-ratio: auto; max-width: none;
+    --sl: max(12px, env(safe-area-inset-left)); --sr: max(12px, env(safe-area-inset-right));
+    --st: max(8px, env(safe-area-inset-top)); --sb: max(10px, env(safe-area-inset-bottom));
+    --bw: clamp(250px, 44vw, 560px);          /* ширина верхних полос */
+    --bh: clamp(17px, 4.6vh, 24px);           /* высота полос уровня/эволюции */
+    --wh: clamp(28px, 7.6vh, 38px);           /* высота полосы волны */
+    --rad: clamp(96px, 30vh, 150px);          /* диаметр мини-карты */
+  }
+  #wrap.land #wavebar { left: var(--sl); right: auto; width: var(--bw); top: var(--st); height: var(--wh); }
+  #wrap.land #wavetext { font-size: clamp(13px, 3.6vh, 17px); }
+  #wrap.land #pausebtn { left: calc(var(--sl) + var(--bw) + 8px); right: auto; top: var(--st); width: calc(var(--wh) + 8px); height: var(--wh); font-size: clamp(13px, 3.8vh, 18px); }
+  #wrap.land #xpbar { left: var(--sl); right: auto; width: var(--bw); top: calc(var(--st) + var(--wh) + 7px); height: var(--bh); }
+  #wrap.land #evobar { left: var(--sl); right: auto; width: var(--bw); top: calc(var(--st) + var(--wh) + var(--bh) + 13px); height: var(--bh); }
+  #wrap.land #xptext, #wrap.land #evotext, #wrap.land #evotext #evotag { font-size: clamp(11px, 3vh, 14px); }
+  #wrap.land #stats { left: var(--sl); top: calc(var(--st) + var(--wh) + var(--bh) * 2 + 22px); gap: clamp(3px, 1vh, 6px); }
+  #wrap.land .panel { font-size: clamp(11px, 3.1vh, 14px); padding: 2px 8px; min-width: clamp(64px, 11vw, 96px); border-radius: 7px; border-width: 2px; }
+  #wrap.land .panel .ico { font-size: clamp(10px, 2.8vh, 13px); }
+  #wrap.land .panel.wide { min-width: clamp(86px, 15vw, 130px); padding: 2px 8px 4px; }
+  #wrap.land .mini { height: clamp(4px, 1.1vh, 6px); }
+  #wrap.land #cargotag { font-size: clamp(8px, 2.2vh, 10px); }
+  #wrap.land #radarbox { right: var(--sr); top: var(--st); gap: 5px; }
+  #wrap.land #radar { width: var(--rad); height: var(--rad); }
+  #wrap.land #zonelbl { order: 2; padding: 3px 9px; }
+  #wrap.land #zonelbl b { font-size: clamp(11px, 3vh, 14px); }
+  #wrap.land #zonelbl span { font-size: clamp(9px, 2.5vh, 12px); }
+  #wrap.land #turbo { right: calc(var(--sr) + 4px); bottom: var(--sb); width: clamp(72px, 22vh, 104px); height: clamp(72px, 22vh, 104px); font-size: clamp(12px, 3.6vh, 16px); }
+  #wrap.land #ver { left: calc(var(--sl) - 4px); top: var(--ver-top, 60%); bottom: auto; }
+  #wrap.land #banner { top: 32%; font-size: clamp(24px, 8vh, 40px); }
+  #wrap.land #hint { max-width: 50%; }
+  #wrap.land #evacbtn { bottom: var(--sb); }
+  #wrap.land #combo { top: 40%; }
+
+  /* ---------- Гараж и база в горизонтали: слева машина/инфо, справа карточки прокачки + «В БОЙ» ---------- */
+  #wrap.land #garage { display: none; padding: var(--st) var(--sr) var(--sb) var(--sl);
+    grid-template-columns: clamp(40px, 6vw, 60px) minmax(0, 1fr) clamp(40px, 6vw, 60px) minmax(0, 1.08fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; column-gap: 10px; row-gap: 6px; }
+  #wrap.land.garage #garage { display: grid; }
+  #wrap.land #garage .gtop { grid-column: 1 / 4; grid-row: 1; }
+  #wrap.land #gtabs { grid-column: 1 / 4; grid-row: 2; margin-top: 2px; }
+  #wrap.land #gtabs button { max-width: none; padding: clamp(5px, 1.6vh, 9px) 6px; font-size: clamp(13px, 3.8vh, 17px); }
+  #wrap.land #grecord { grid-column: 1 / 4; grid-row: 3; font-size: clamp(10px, 2.8vh, 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wrap.land #gspace { grid-column: 1 / 4; grid-row: 4; min-height: 0; }
+  #wrap.land #vehsel { display: contents; }
+  #wrap.land #vprev { grid-column: 1; grid-row: 4; align-self: center; justify-self: start; }
+  #wrap.land #vnext { grid-column: 3; grid-row: 4; align-self: center; justify-self: end; }
+  #wrap.land #vinfo { grid-column: 2; grid-row: 5; justify-self: stretch; padding: 3px 10px; }
+  #wrap.land #vname { font-size: clamp(14px, 4vh, 19px); }
+  #wrap.land #vdesc { font-size: clamp(10px, 2.8vh, 13px); }
+  #wrap.land #vrow { grid-column: 1 / 4; grid-row: 6; margin: 0; }
+  #wrap.land #mcards, #wrap.land #towncards { grid-column: 4; grid-row: 1 / 6; min-height: 0; overflow-y: auto; gap: clamp(4px, 1.4vh, 8px); }
+  #wrap.land #mcards .mcard, #wrap.land #towncards .mcard { flex: 1 1 0; min-height: 44px; }
+  #wrap.land #garage.town #towncards { grid-row: 1 / 5; }
+  #wrap.land #depotrow { grid-column: 4; grid-row: 5; margin: 0; }
+  #wrap.land #fight { grid-column: 4; grid-row: 6; margin: 0; align-self: stretch; font-size: clamp(18px, 6vh, 28px); padding: 8px; }
+  #wrap.land.garage #mute { top: var(--st); left: var(--sl); }
+  #wrap.land #garage.town #gspace { grid-row: 4 / 7; }
+  #wrap.land #garage.town #vprev, #wrap.land #garage.town #vnext, #wrap.land #garage.town #vinfo { display: none; }
+  #wrap.land #garage.town #gspace { grid-row: 4 / 6; }
+  #wrap.land #garage.town #depotrow { grid-column: 1 / 4; grid-row: 6; }
+  #wrap.land #garage.town #towncards { grid-row: 1 / 6; }
+  #wrap.land #towncards .mcard { padding: 3px 8px; min-height: 0; }
+  #wrap.land #towncards .mcard .ic { width: clamp(28px, 8vh, 36px); height: clamp(28px, 8vh, 36px); font-size: clamp(17px, 5vh, 22px); }
+  #wrap.land #towncards .mcard .nm { font-size: clamp(12px, 3.6vh, 15px); line-height: 1.15; }
+  #wrap.land #towncards .mcard .ds, #wrap.land #towncards .mcard .nx { font-size: clamp(9px, 2.6vh, 11px); line-height: 1.2; }
+  /* окна в горизонтали: в две колонки / с прокруткой, чтобы влезали по высоте */
+  #wrap.land #levelup { padding: 10px 16px; gap: 8px; overflow-y: auto; justify-content: center; }
+  #wrap.land #levelup h2 { font-size: 22px; }
+  #wrap.land .cards { flex-direction: row; max-width: 900px; gap: 10px; }
+  #wrap.land .cards .card { flex: 1 1 0; min-width: 0; }
+  #wrap.land #endscreen, #wrap.land #sector { overflow-y: auto; justify-content: flex-start; padding-top: var(--st); padding-bottom: var(--sb); }
+  #wrap.land .mbox { max-height: calc(100% - 20px); overflow-y: auto; }
+  #wrap.land #endscreen { gap: 6px; }
+  #wrap.land #endscreen h2 { font-size: 26px; }
+  #wrap.land #endstats { grid-template-columns: repeat(4, 1fr); max-width: 760px; gap: 6px; }
 </style>
 </head>
 <body>
@@ -390,7 +469,7 @@
   <div id="banner" class="hud"></div>
   <div id="hint" class="hud">Тяни пальцем — трактор едет туда · выезжай за периметр базы:<br>дальше от базы — опаснее, но больше опыта · на базе ремонт<br>ПК: WASD / стрелки · Пробел — рывок</div>
   <button id="mute" aria-label="Настройки">⚙️</button>
-  <button id="pausebtn" class="hud" aria-label="Пауза">❚❚</button>
+  <button id="pausebtn" class="hud" aria-label="Пауза"><i></i><i></i></button>
   <button id="evacbtn">🚁 ЭВАКУАЦИЯ НА БАЗУ</button>
   <button id="turbo" class="ready" aria-label="Рывок"><span>TURBO<small>РЫВОК</small></span></button>
   <div id="levelup">
@@ -471,7 +550,7 @@
     <div class="mbtns"><button class="mno" id="shopno">Отмена</button><button class="mok" id="shopok">КУПИТЬ (тест)</button></div>
     <div class="note">Заглушка покупки: здесь будет Google Play Billing</div>
   </div></div>
-  <div id="ver">v2.2.1</div>
+  <div id="ver">v2.4</div>
   <div id="debug"></div>
 </div>
 
@@ -482,7 +561,8 @@
    ===================================================================== */
 const CFG = {
   // Камера / мир
-  VIEW_W: 440,              // ширина видимой области в мировых единицах (меньше = крупнее)
+  VIEW_W: 440,
+  LAND_VIEW_H: 500,         // горизонтальный режим: высота видимой области в мировых единицах (ширина — по экрану)              // ширина видимой области в мировых единицах (меньше = крупнее)
   // --- v0.8: бесконечное поле из чанков + радиальные зоны опасности ---
   CHUNK: 400,               // размер чанка (ед. мира); чанки генерируются вокруг камеры
   CHUNK_CACHE: 28,          // сколько чанков держать в памяти (дальние выгружаются)
@@ -1056,7 +1136,7 @@ async function cloudWrite() {
 function updateCloudLabel() {
   const el = document.getElementById('ver'); if (!el) return;
   const m = { local: '', loading: ' ☁…', saving: ' ☁↑', synced: ' ☁✓', error: ' ☁!' };
-  el.textContent = 'v2.2.1' + (m[cloud.state] || '');
+  el.textContent = 'v2.4' + (m[cloud.state] || '');
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) cloudWrite(); });
 
@@ -1090,14 +1170,39 @@ function rr(c, x, y, w, h, r) {
 
 /* ---------------- Экран ---------------- */
 let DPR = 1, cssW = 0, cssH = 0, scale = 1, viewH = 800;
+// Горизонтальный режим: телефон/планшет повёрнут боком и идёт забег (гараж остаётся вертикальным)
+let viewW = CFG.VIEW_W, isLand = false;
+function landEligible() {
+  const w = window.innerWidth, h = window.innerHeight;
+  if (w <= h * 1.15) return false;
+  const touch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 0;
+  return touch || h <= 520;
+}
+function updateLayoutMode() {
+  const want = landEligible(); // v2.4: горизонталь и для гаража/базы
+  if (want !== isLand || wrap.classList.contains('land') !== want) {
+    isLand = want; wrap.classList.toggle('land', want); resize(); requestAnimationFrame(placeVer);
+  }
+}
+// в горизонтали номер версии — сразу под колонкой плашек
+function placeVer() {
+  const v = document.getElementById('ver'); if (!v) return;
+  if (!isLand) { wrap.style.removeProperty('--ver-top'); return; }
+  const wr = wrap.getBoundingClientRect();
+  if (mode === 'garage') { const vi = document.getElementById('vinfo').getBoundingClientRect(), dr = document.getElementById('depotrow').getBoundingClientRect(); const top = vi.height ? vi.bottom - wr.top - 16 : dr.top - wr.top - 24; wrap.style.setProperty('--ver-top', Math.round(top) + 'px'); return; }
+  const st = document.getElementById('stats').getBoundingClientRect();
+  wrap.style.setProperty('--ver-top', Math.round(st.bottom - wr.top) + 'px');
+}
+setInterval(placeVer, 1000);
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2.5);
   cssW = wrap.clientWidth; cssH = wrap.clientHeight;
   canvas.width = Math.round(cssW * DPR); canvas.height = Math.round(cssH * DPR);
-  scale = canvas.width / CFG.VIEW_W;
-  viewH = canvas.height / scale;
+  if (isLand) { viewH = CFG.LAND_VIEW_H; scale = canvas.height / viewH; viewW = canvas.width / scale; }
+  else { viewW = CFG.VIEW_W; scale = canvas.width / viewW; viewH = canvas.height / scale; }
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => { if (typeof mode !== 'undefined') updateLayoutMode(); resize(); });
+window.addEventListener('orientationchange', () => setTimeout(() => { updateLayoutMode(); resize(); }, 250));
 resize();
 
 /* ---------------- Бесконечное поле: чанки ---------------- */
@@ -1945,7 +2050,7 @@ function maintainPopulation(dt, initial) {
   spawnTimer -= dt;
   if (spawnTimer > 0 && !initial) return;
   spawnTimer = 0.35;
-  const minD = initial ? 170 : Math.hypot(CFG.VIEW_W, viewH) / 2 + 30;
+  const minD = initial ? 170 : Math.hypot(viewW, viewH) / 2 + 30;
   const maxD = initial ? 520 : minD + 300;
   const count = { bug: 0, locust: 0, weed: 0, armored: 0, spitter: 0, boss: 0 };
   for (const e of enemies) count[e.type]++;
@@ -1996,7 +2101,7 @@ function updateWaves(dt) {
     if (W.surge && surgeTimer <= 0) {
       surgeTimer = W.surge[0] * rand(0.85, 1.15);
       const a = Math.atan2(-Math.cos(T.a), Math.sin(T.a)) + Math.PI + rand(-1.4, 1.4); // от сзади до боков
-      const d = Math.hypot(CFG.VIEW_W, viewH) / 2 + 10;
+      const d = Math.hypot(viewW, viewH) / 2 + 10;
       const cx = T.x + Math.cos(a) * d, cy = T.y + Math.sin(a) * d;
       spawnGroup('bug', cx, cy, Math.round(W.surge[1] * loopK().dens), 46);
       if (waveIdx >= 1 && Math.random() < 0.5) spawnGroup('locust', cx, cy, 3, 30);
@@ -2883,7 +2988,7 @@ function updatePois(dt) {
 }
 function drawPois(x0, y0) {
   for (const p of nearbyPois(1)) {
-    if (p.x < x0 - 160 || p.x > x0 + CFG.VIEW_W + 160 || p.y < y0 - 160 || p.y > y0 + viewH + 160) continue;
+    if (p.x < x0 - 160 || p.x > x0 + viewW + 160 || p.y < y0 - 160 || p.y > y0 + viewH + 160) continue;
     const pul = 0.5 + 0.5 * Math.sin(p.t * 3);
     if (p.kind === 'cache') {
       if (!p.cleared) {
@@ -3153,7 +3258,7 @@ function updatePickups(dt) {
 }
 function drawPickups(x0, y0) {
   for (const p of pickups) {
-    if (p.x < x0 - 20 || p.x > x0 + CFG.VIEW_W + 20 || p.y < y0 - 20 || p.y > y0 + viewH + 20) continue;
+    if (p.x < x0 - 20 || p.x > x0 + viewW + 20 || p.y < y0 - 20 || p.y > y0 + viewH + 20) continue;
     const bob = Math.sin(p.t * 5) * 1.5;
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(p.x + 1.5, p.y + 3, 4, 2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.save(); ctx.translate(p.x, p.y - 3 + bob);
@@ -3632,7 +3737,7 @@ function buyTown(id) {
   showGarageVehicle(garageVid); // пересчёт характеристик: бонусы базы действуют на все машины
 }
 function setGarageTab(tab) {
-  garageTab = tab;
+  garageTab = tab; requestAnimationFrame(placeVer);
   document.getElementById('garage').classList.toggle('town', tab === 'town');
   for (const b of document.querySelectorAll('#gtabs button')) b.classList.toggle('on', b.dataset.tab === tab);
   renderGarageUI();
@@ -3723,7 +3828,7 @@ document.getElementById('vact').addEventListener('click', () => {
 });
 let garageFlash = 0;
 function enterGarage() {
-  mode = 'garage';
+  mode = 'garage'; updateLayoutMode();
   ended = false; paused = false; runOver = false;
   elEnd.classList.remove('open'); elLevelUp.classList.remove('open'); elSector.classList.remove('open');
   Object.assign(T, JSON.parse(JSON.stringify(T_START)));
@@ -3808,7 +3913,7 @@ function renderGarage(dt) {
   }
 }
 function startRun() {
-  mode = 'run';
+  mode = 'run'; updateLayoutMode();
   wrap.classList.remove('garage');
   resetGame(); wreckRunCount = SAVE.wrecks.length;
   logEvent('run_start', { stats: Object.fromEntries(Object.entries(S).map(([k, v]) => [k, Math.round(v * 100) / 100])), vehicle: SAVE.selected, meta: curMeta() });
@@ -4143,7 +4248,7 @@ function drawWrecks(x0, y0) {
   const list = SAVE.wrecks, n = Math.min(list.length, wreckRunCount), t = performance.now() / 1000;
   for (let i = 0; i < n; i++) {
     const w = list[i];
-    if (w.x < x0 - 90 || w.x > x0 + CFG.VIEW_W + 90 || w.y < y0 - 90 || w.y > y0 + viewH + 90) continue;
+    if (w.x < x0 - 90 || w.x > x0 + viewW + 90 || w.y < y0 - 90 || w.y > y0 + viewH + 90) continue;
     const V = CFG.VEHICLES[w.veh] || CFG.VEHICLES.tractor, r = V.stats.bodyR, fresh = (i + 1) / n; // свежие дымят сильнее
     // выжженная земля
     const g = ctx.createRadialGradient(w.x, w.y, 4, w.x, w.y, r * 2.4);
@@ -4182,7 +4287,7 @@ function drawWrecks(x0, y0) {
   }
 }
 function drawBarrels(x0, y0) {
-  const vx0 = Math.floor((x0 - 20) / CH), vx1 = Math.floor((x0 + CFG.VIEW_W + 20) / CH), vy0 = Math.floor((y0 - 20) / CH), vy1 = Math.floor((y0 + viewH + 20) / CH);
+  const vx0 = Math.floor((x0 - 20) / CH), vx1 = Math.floor((x0 + viewW + 20) / CH), vy0 = Math.floor((y0 - 20) / CH), vy1 = Math.floor((y0 + viewH + 20) / CH);
   const t = performance.now() / 1000;
   for (let cy = vy0; cy <= vy1; cy++) for (let cx = vx0; cx <= vx1; cx++) {
     const ch = chunks.get(cx + ',' + cy); if (!ch || !ch.barrels) continue;
@@ -4203,7 +4308,7 @@ function drawBarrels(x0, y0) {
 }
 // Канистры на земле (рисуются поверх чанков)
 function drawCans(x0, y0) {
-  const vx0 = Math.floor((x0 - 20) / CH), vx1 = Math.floor((x0 + CFG.VIEW_W + 20) / CH), vy0 = Math.floor((y0 - 20) / CH), vy1 = Math.floor((y0 + viewH + 20) / CH);
+  const vx0 = Math.floor((x0 - 20) / CH), vx1 = Math.floor((x0 + viewW + 20) / CH), vy0 = Math.floor((y0 - 20) / CH), vy1 = Math.floor((y0 + viewH + 20) / CH);
   const t = performance.now() / 1000;
   for (let cy = vy0; cy <= vy1; cy++) for (let cx = vx0; cx <= vx1; cx++) {
     const ch = chunks.get(cx + ',' + cy); if (!ch || !ch.cans) continue;
@@ -4807,14 +4912,14 @@ function render() {
   ctx.fillStyle = '#3d5a2a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   const sh = trauma * trauma * CFG.SHAKE_MAX;
   const sx = sh * rand(-1, 1), sy = sh * rand(-1, 1);
-  const x0 = cam.x - CFG.VIEW_W / 2, y0 = cam.y - viewH / 2;
+  const x0 = cam.x - viewW / 2, y0 = cam.y - viewH / 2;
   ctx.setTransform(scale, 0, 0, scale, -(x0 + sx) * scale, -(y0 + sy) * scale);
 
   // земля: чанки вокруг камеры (следы, стерня и пятна уже нарисованы на них)
-  drawChunks(x0 - 20, y0 - 20, CFG.VIEW_W + 40, viewH + 40);
+  drawChunks(x0 - 20, y0 - 20, viewW + 40, viewH + 40);
   if (mode === 'run') { drawWrecks(x0, y0); drawPois(x0, y0); drawCans(x0, y0); drawBarrels(x0, y0); }
   // враги (видимые)
-  const vx0 = x0 - 40, vx1 = x0 + CFG.VIEW_W + 40, vy0 = y0 - 40, vy1 = y0 + viewH + 40;
+  const vx0 = x0 - 40, vx1 = x0 + viewW + 40, vy0 = y0 - 40, vy1 = y0 + viewH + 40;
   const vis = e => e.x > vx0 && e.x < vx1 && e.y > vy0 && e.y < vy1;
   const draw = (e, fn) => {
     if (!e.elite && !e.mini) { fn(e); return; }
@@ -4852,8 +4957,8 @@ function render() {
   const cargoFull = T.cargo >= S.cargoCap - 1e-6, fuelLow = T.fuel < S.fuelMax * CFG.FUEL.lowWarn;
   if (mode === 'run' && !T.dead && (fuelLow || cargoFull) && !inSafe()) { // мало топлива или полный багажник — стрелка к базе
     const P = CFG.FUEL.pad, a = Math.atan2(P.y - cam.y, P.x - cam.x), d = Math.hypot(P.x - T.x, P.y - T.y);
-    if (P.x < x0 || P.x > x0 + CFG.VIEW_W || P.y < y0 || P.y > y0 + viewH) {
-      const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 34, x0 + CFG.VIEW_W - 34), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 160, y0 + viewH - 170);
+    if (P.x < x0 || P.x > x0 + viewW || P.y < y0 || P.y > y0 + viewH) {
+      const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 34, x0 + viewW - 34), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 160, y0 + viewH - 170);
       const blink = Math.sin(performance.now() / 110) > 0, col = blink ? '#ffd23a' : '#ff6a2a';
       ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-8, -13); ctx.lineTo(-3, 0); ctx.lineTo(-8, 13); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
@@ -4864,9 +4969,9 @@ function render() {
   }
   { // стрелка к ближайшему маяку (точке интереса) за краем экрана
     const p = mode === 'run' && !T.dead ? nearestPoi(2600) : null;
-    if (p && (p.x < x0 || p.x > x0 + CFG.VIEW_W || p.y < y0 || p.y > y0 + viewH)) {
+    if (p && (p.x < x0 || p.x > x0 + viewW || p.y < y0 || p.y > y0 + viewH)) {
       const a = Math.atan2(p.y - cam.y, p.x - cam.x), d = Math.hypot(p.x - T.x, p.y - T.y);
-      const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 30, x0 + CFG.VIEW_W - 30), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 150, y0 + viewH - 150);
+      const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 30, x0 + viewW - 30), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 150, y0 + viewH - 150);
       const col = p.kind === 'cache' ? '#7ee8ff' : '#ff6a4a';
       ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-6, -9); ctx.lineTo(-2, 0); ctx.lineTo(-6, 9); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
@@ -4877,7 +4982,7 @@ function render() {
   }
   if (surgeWarn && !T.dead) { // предупреждение о приливе роя у края экрана
     const a = surgeWarn.a, blink = Math.sin(performance.now() / 80) > 0;
-    const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 26, x0 + CFG.VIEW_W - 26), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 100, y0 + viewH - 26);
+    const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 26, x0 + viewW - 26), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 100, y0 + viewH - 26);
     ctx.save(); ctx.translate(ex, ey); ctx.globalAlpha = Math.min(1, surgeWarn.t * 2);
     ctx.rotate(a); ctx.fillStyle = blink ? '#ffd23a' : '#ff6a2a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -12); ctx.lineTo(-3, 0); ctx.lineTo(-8, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -4887,7 +4992,7 @@ function render() {
   }
   if (boss && !boss.dead && !vis(boss) && !T.dead) { // стрелка-указатель на босса за краем экрана
     const a = Math.atan2(boss.y - cam.y, boss.x - cam.x);
-    const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 24, x0 + CFG.VIEW_W - 24), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 90, y0 + viewH - 24);
+    const ex = clamp(cam.x + Math.cos(a) * 1000, x0 + 24, x0 + viewW - 24), ey = clamp(cam.y + Math.sin(a) * 1000, y0 + 90, y0 + viewH - 24);
     ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
     ctx.fillStyle = '#ff5a2a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-4, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
