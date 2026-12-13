@@ -1,6 +1,6 @@
 /* Service Worker «Безумный урожай».
    При каждом обновлении игры на GitHub Pages поменяйте CACHE_VERSION — старый кэш удалится сам. */
-const CACHE_VERSION = 'v2.1.1';
+const CACHE_VERSION = 'v2.2';
 const CACHE_NAME = 'farmrage-' + CACHE_VERSION;
 const ASSETS = [
   './',

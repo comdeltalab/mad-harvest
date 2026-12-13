@@ -43,9 +43,16 @@
     left: 10px; right: 10px; top: max(46px, calc(env(safe-area-inset-top) + 36px)); height: 18px;
     background: rgba(30,26,20,.85); border: 2px solid #6b5a3a; border-radius: 9px; overflow: hidden;
   }
+  #evobar {
+    left: 10px; right: 10px; top: max(68px, calc(env(safe-area-inset-top) + 58px)); height: 18px;
+    background: rgba(30,26,20,.85); border: 2px solid #6b5a3a; border-radius: 9px; overflow: hidden;
+  }
+  #evobar #biofill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; height: auto; border-radius: 0; background: linear-gradient(90deg, #6fbf2a, #c6f25a); transition: width .2s; }
+  #evotext { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; letter-spacing: 1px; white-space: nowrap; }
+  #evotext #evotag { font-size: 12px; color: inherit; letter-spacing: 1px; line-height: 1; }
   #xpfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: linear-gradient(90deg, #3ab8ff, #7ee8ff); transition: width .12s; }
   #xptext { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; letter-spacing: 1px; }
-  #stats { left: 10px; top: max(70px, calc(env(safe-area-inset-top) + 60px)); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+  #stats { left: 10px; top: max(92px, calc(env(safe-area-inset-top) + 82px)); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
   #turbo {
     position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px));
     width: 92px; height: 92px; border-radius: 50%; border: 3px solid #2b2418; cursor: pointer; touch-action: none;
@@ -279,7 +286,7 @@
     background: rgba(0,0,0,.82); color: #b8ffb0; font: 10.5px/1.35 monospace; border: 1px solid #3f8f2a; border-radius: 6px; padding: 6px 7px; white-space: pre-wrap; }
   #debug.open { display: block; }
   #debug .dbtns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-  #radarbox { right: 10px; top: max(70px, calc(env(safe-area-inset-top) + 60px)); display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  #radarbox { right: 10px; top: max(92px, calc(env(safe-area-inset-top) + 82px)); display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   #radar { position: static; inset: auto; width: 96px; height: 96px; touch-action: auto; border-radius: 50%; display: block; box-shadow: 0 3px 0 rgba(0,0,0,.45); }
   #zonelbl { order: 2; text-align: right; display: flex; flex-direction: column; padding: 2px 7px; border-radius: 8px; background: rgba(30,26,20,.85); border: 2px solid #6b5a3a; line-height: 1.15; max-width: 170px; }
   #zonelbl b { font-size: 11px; white-space: nowrap; }
@@ -369,11 +376,11 @@
   <div id="hurt"></div>
   <div id="wavebar" class="hud"><div id="wavesegs"></div><div id="wavetext">ВОЛНА 1</div></div>
   <div id="xpbar" class="hud"><div id="xpfill"></div><div id="xptext">УР 1 · 0/120</div></div>
+  <div id="evobar" class="hud"><div id="biofill"></div><div id="evotext"><span id="evotag">🌾 СТАДИЯ I</span>&nbsp;·&nbsp;<span id="bio">0/120</span></div></div>
   <div id="stats" class="hud">
     <div class="panel wide"><div class="row"><span class="ico">❤️</span><span id="hp">100</span></div><div class="mini"><i id="hpfill"></i></div></div>
     <div class="panel wide" id="fuelpanel"><div class="row"><span class="ico">⛽</span><span id="fuel">100</span></div><div class="mini"><i id="fuelfill"></i></div></div>
     <div class="panel wide" id="cargopanel"><div class="row"><span class="ico">🧺</span><span id="cargo">0/80</span></div><div class="mini"><i id="cargofill"></i></div><div id="cargotag">БАГАЖНИК</div></div>
-    <div class="panel wide"><div class="row"><span class="ico">🌾</span><span id="bio">0</span></div><div class="mini"><i id="biofill"></i></div><div id="evotag">СКЛАД · СТАДИЯ I</div></div>
     <div class="panel"><span class="ico">🪲</span><span id="kills">0</span></div>
     <div class="panel"><span class="ico">🪙</span><span id="crops">0</span></div>
   </div>
@@ -464,7 +471,7 @@
     <div class="mbtns"><button class="mno" id="shopno">Отмена</button><button class="mok" id="shopok">КУПИТЬ (тест)</button></div>
     <div class="note">Заглушка покупки: здесь будет Google Play Billing</div>
   </div></div>
-  <div id="ver">v2.1.1</div>
+  <div id="ver">v2.2</div>
   <div id="debug"></div>
 </div>
 
@@ -733,7 +740,6 @@ const CFG = {
   HARVEST: {
     perPlant: 1,          // урожай с одного скошенного растения (× множитель зоны «bio»: дальше — ценнее)
     cargo: { tractor: 240, buggy: 150, heavy: 390 }, // базовая вместимость багажника машины
-    loopRegrow: 0.6,      // посевы восстанавливаются ТОЛЬКО с новым циклом (LOOP): отрастает такая доля скошенного (1 = всё поле)
     unloadTime: 1.4,      // за сколько секунд выгружается полный багажник на базе
     unloadMin: 25,        // минимальная скорость выгрузки, ед/с
   },
@@ -859,6 +865,7 @@ const UPGRADES = [ // v1.3: каждое улучшение слабее, зат
   { id: 'turbo',  ic: '⚡', nm: 'Быстрый рывок',       ds: '−7% к перезарядке TURBO',          max: 6, apply: s => s.turboCd *= 0.93 },
   { id: 'blades', ic: '🗡️', nm: 'Закалённые ножи',     ds: '+20% урона жатки по броне',        max: 6, apply: s => s.headerDmg *= 1.2 },
   { id: 'plates', ic: '🛡️', nm: 'Бронеплиты',          ds: '+10 к прочности и ремонт',         max: 6, apply: s => { s.maxHp += 10; T.hp = Math.min(s.maxHp, T.hp + 10); } },
+  { id: 'cargo',  ic: '🧺', nm: 'Вместительный кузов', ds: '+15% к вместимости багажника',     max: 6, apply: s => { s.cargoCap *= 1.15; updateCargoHud(); } },
   { id: 'repair', ic: '🔧', nm: 'Полевой ремонт',      ds: 'Восстановить 30% прочности',       max: 99, apply: s => { T.hp = Math.min(s.maxHp, T.hp + s.maxHp * 0.3); } },
 ];
 // Редкие награды за зачистку сектора (выбор 1 из 3)
@@ -1049,7 +1056,7 @@ async function cloudWrite() {
 function updateCloudLabel() {
   const el = document.getElementById('ver'); if (!el) return;
   const m = { local: '', loading: ' ☁…', saving: ' ☁↑', synced: ' ☁✓', error: ' ☁!' };
-  el.textContent = 'v2.1.1' + (m[cloud.state] || '');
+  el.textContent = 'v2.2' + (m[cloud.state] || '');
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) cloudWrite(); });
 
@@ -3227,7 +3234,7 @@ function updateRegrow(dt) {
 }
 // Новый цикл: часть скошенного отрастает сразу
 function regrowOnLoop() {
-  const k = CFG.HARVEST.loopRegrow; let n = 0;
+  const k = CFG.HARVEST.loopRegrow || 0; let n = 0; // сейчас не вызывается (урожай не восстанавливается)
   for (const cut of cutMemory.values()) for (const [idx] of cut) if (Math.random() < k) { cut.set(idx, REGROW_MARK); n++; }
   regrowTick = 0; logEvent('regrow_loop', { plants: n });
 }
@@ -3304,9 +3311,9 @@ function updateBioHud() {
   if (next) {
     elBio.textContent = `${biomass}/${next.at}`;
     elBioFill.style.width = clamp((biomass - prev) / (next.at - prev), 0, 1) * 100 + '%';
-    elEvoTag.textContent = `СКЛАД · СТАДИЯ ${roman}`;
+    elEvoTag.textContent = `🌾 СТАДИЯ ${roman}`;
   } else {
-    elBio.textContent = biomass; elBioFill.style.width = '100%';
+    elBio.textContent = `${biomass} 🌾`; elBioFill.style.width = '100%';
     elEvoTag.textContent = `СТАДИЯ ${roman} · МАКС`;
   }
 }
@@ -3393,7 +3400,7 @@ document.getElementById('cashout').addEventListener('click', () => {
   showEnd(true);
 });
 function startNextLoop() {
-  loop++; WAVES = buildLoopWaves(loop); regrowOnLoop();
+  loop++; WAVES = buildLoopWaves(loop); // v2.2: урожай не восстанавливается — поле скашивается навсегда до конца забега
   waveIdx = 0; waveTime = 0; inBreak = true; breakTimer = CFG.LOOP.breakTime; boss = null; runOver = false; surgeTimer = 7;
   T.hp = Math.min(S.maxHp, T.hp + S.maxHp * CFG.LOOP.heal); updateHpHud();
   // новая карта: поле перекрашивается под сектор и засевается заново (чанки пересоздаются)
