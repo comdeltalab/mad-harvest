@@ -288,6 +288,7 @@
   #debug { position: absolute; left: 6px; top: 140px; width: 230px; max-height: 70%; overflow: auto; z-index: 8; display: none;
     background: rgba(0,0,0,.82); color: #b8ffb0; font: 10.5px/1.35 monospace; border: 1px solid #3f8f2a; border-radius: 6px; padding: 6px 7px; white-space: pre-wrap; }
   #debug.open { display: block; }
+  #debug .dclose { position: sticky; top: 0; float: right; z-index: 2; margin: 0 0 4px 6px; background: #5a1e14 !important; color: #ffb4a0 !important; border-color: #b0402a !important; font-weight: bold; }
   #debug .dbtns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
   #radarbox { right: 10px; top: max(92px, calc(env(safe-area-inset-top) + 82px)); display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   #radar { position: static; inset: auto; width: 96px; height: 96px; touch-action: auto; border-radius: 50%; display: block; box-shadow: 0 3px 0 rgba(0,0,0,.45); }
@@ -550,7 +551,7 @@
     <div class="mbtns"><button class="mno" id="shopno">Отмена</button><button class="mok" id="shopok">КУПИТЬ (тест)</button></div>
     <div class="note">Заглушка покупки: здесь будет Google Play Billing</div>
   </div></div>
-  <div id="ver">v2.4</div>
+  <div id="ver">v2.7</div>
   <div id="debug"></div>
 </div>
 
@@ -559,6 +560,11 @@
 /* =====================================================================
    КЛЮЧЕВЫЕ КОНСТАНТЫ — крутить здесь
    ===================================================================== */
+// Названия, которые удобно переименовывать
+const CFG_NAMES = {
+  evo10: 'ВЛАСТЕЛИН ПОЛЕЙ',    // этап X (8 200 урожая)
+  evo11: 'ЖНЕЦ АПОКАЛИПСИСА',  // этап XI (13 200 урожая)
+};
 const CFG = {
   // Камера / мир
   VIEW_W: 440,
@@ -808,8 +814,23 @@ const CFG = {
   BOSS_TYPES: {
     pumpkin:  { name: 'ТЫКВА-МУТАНТ', hp: 420, r: 42 },
     colossus: { name: 'ЖУК-КОЛОСС',   hp: 520, r: 40 },
+    mosquito: { name: 'КОМАР-ПЕРЕРОСТОК', hp: 460, r: 32 },
   },
   BOSS_PHASE3_FROM_LOOP: 3,
+  // v2.7: Комар-переросток — пикирует сверху; уйди рывком в сторону, и он застрянет хоботком в земле
+  MOSQUITO: {
+    flySpeed: 170,        // скорость полёта по кругу
+    orbitR: 230,          // радиус кружения вокруг машины
+    flyTime: [2.2, 3.4],  // сколько летает между пике, с
+    hoverTime: 0.6,       // зависание перед пике (время на реакцию)
+    lead: 0.45,           // упреждение прицела (с) — обычной ездой не уйти, нужен рывок TURBO вбок
+    diveSpeed: 620,       // скорость пикирования
+    hitR: 22,             // радиус поражения пике (+ корпус машины)
+    diveDmg: 20,          // урон при попадании пике
+    stuckTime: 2.6,       // сколько торчит в земле после промаха, с
+    stuckMult: 2,         // урон от жатки/тарана по застрявшему
+    shotGap: 1.6, shotSpeed: 190, shotDmg: 6, // кровавые капли в полёте
+  },
   COLOSSUS: {
     speed: 42, chargeSpeed: 330, chargeDmg: 16,
     ringSpeed: 230, ringWidth: 20, ringDmg: 14, ringMax: 430,   // ударная волна: перепрыгни рывком или держи дистанцию
@@ -833,8 +854,44 @@ const CFG = {
     { at: 2600, name: 'ТЯЖЁЛАЯ БРОНЯ',     desc: 'Бронеплиты, броня +10%',        bonus: s => { s.armor += 0.10; s.maxHp += 20; } },
     { at: 3900, name: 'ФОРСАЖ',            desc: 'Скорость +8%',                  bonus: s => { s.speed *= 1.08; } },
     { at: 5700, name: 'ШИПОВАННАЯ ЖАТКА',  desc: 'Жатка шире на 12%, броня +9%',  bonus: s => { s.headerWidth *= 1.12; s.armor += 0.09; } },
-    { at: 8200, name: 'ЖНЕЦ АПОКАЛИПСИСА', desc: 'Урон турелей +1, прочность +20', bonus: s => { s.damage += 1; s.maxHp += 20; } },
+    { at: 8200, name: CFG_NAMES.evo10,     desc: 'Урон турелей +1, прочность +20', bonus: s => { s.damage += 1; s.maxHp += 20; } },
+    { at: 13200, name: CFG_NAMES.evo11,     desc: 'Багажник +25%, жатка +15%, прочность +30, ГОРЯЩИЙ режим',
+      bonus: s => { s.cargoCap *= 1.25; s.headerWidth *= 1.15; s.maxHp += 30; s.burning = true; } },
   ],
+  // «Горящий» режим (этап XI): аура огня вокруг машины + горящие следы на поле
+  BURN: {
+    auraR: 62,            // радиус ауры огня вокруг машины
+    auraDps: 10,          // урон аурой в секунду (× прочность врагов зоны и цикла)
+    auraTick: 0.35,       // как часто аура наносит урон, с
+    trailStep: 22,        // новая пара очагов (за задними колёсами) каждые N единиц пути
+    minSpeed: 40,         // ниже этой скорости следы не оставляются
+    trailLife: [0.9, 1.4],// время жизни следа, с (плавно гаснет)
+    trailR: 16,           // радиус горящего следа
+    trailDps: 8,          // урон следом в секунду (× прочность врагов зоны и цикла)
+    trailTick: 0.25,      // как часто следы наносят урон, с
+    maxTrails: 56,        // жёсткий лимит активных следов (старые переиспользуются) — ради стабильного FPS на iPhone
+    bossK: 0.35,          // доля огненного урона по боссам и маткам
+  },
+  // Визуал горящего режима — всё в одном месте (на логику урона не влияет)
+  BURN_FX: {
+    popTime: 0.12,        // всплеск при появлении очага, с
+    flicker: 0.14,        // сила мерцания/дрожания пламени (0…0.3)
+    fadeFrom: 0.45,       // с какой доли оставшейся жизни очаг уменьшается и гаснет
+    scorchAlpha: 0.35,    // насыщенность тлеющей подпалины под очагом
+    glowAlpha: 0.55,      // яркость свечения вокруг корпуса и жатки
+    pulse: 0.06,          // амплитуда пульсации свечения
+    pulseSpeed: 6,        // скорость пульсации
+    turboBoost: 1.7,      // усиление свечения/искр/пламени на TURBO
+    ringAlpha: 0.35, ringColor: '#ff9a3a', // тонкое кольцо ауры (радиус урона)
+    pipeLen: 10, pipeBack: 0.05, pipeTilt: 0.3, // боковые трубы-огнемёты: длина патрубка, смещение к корме (доля корпуса), наклон назад (рад)
+    sparkRate: 26,        // микро-искр в секунду на полной скорости
+    maxSparks: 48,        // пул искр (фиксированный, переиспользуется)
+    igniteTime: 0.3,      // сколько держится оранжевая подсветка врага после тика огня
+    igniteSparkChance: 0.35,
+    glowStops: [[0, 'rgba(255,214,120,0.9)'], [0.4, 'rgba(255,140,40,0.45)'], [1, 'rgba(255,90,20,0)']],
+    flameOuter: 'rgba(255,110,30,0.85)', flameMid: 'rgba(255,180,60,0.9)', flameCore: 'rgba(255,245,190,0.95)',
+    scorch: 'rgba(40,16,6,0.55)', sparkHot: '#fff2b0', sparkCool: '#ff8a2a',
+  },
   EVO_HEAL: 0.35,           // доля прочности, восстанавливаемая при эволюции
 
   // --- v1.2: ТОПЛИВО — весь баланс в одном месте ---
@@ -989,7 +1046,7 @@ const elEnd = document.getElementById('endscreen');
 function baseStats(vid) {
   if (!vid) { try { vid = SAVE.selected; } catch (e) { vid = 'tractor'; } } // SAVE может быть ещё не загружен
   const v = (CFG.VEHICLES[vid] || CFG.VEHICLES.tractor).stats, F = CFG.FUEL.vehicles[vid] || CFG.FUEL.vehicles.tractor;
-  return { ...v, fuelMax: F.tank, fuelBurn: F.burn, cargoCap: (CFG.HARVEST.cargo[vid] || CFG.HARVEST.cargo.tractor) };
+  return { ...v, fuelMax: F.tank, fuelBurn: F.burn, cargoCap: (CFG.HARVEST.cargo[vid] || CFG.HARVEST.cargo.tractor), burning: false };
 }
 // Бонусы базы-городка ко всем машинам
 function townLv(id) { try { return (SAVE.town && SAVE.town[id]) || 0; } catch (e) { return 0; } }
@@ -1136,7 +1193,7 @@ async function cloudWrite() {
 function updateCloudLabel() {
   const el = document.getElementById('ver'); if (!el) return;
   const m = { local: '', loading: ' ☁…', saving: ' ☁↑', synced: ' ☁✓', error: ' ☁!' };
-  el.textContent = 'v2.4' + (m[cloud.state] || '');
+  el.textContent = 'v2.7' + (m[cloud.state] || '');
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) cloudWrite(); });
 
@@ -1324,7 +1381,7 @@ function buildLoopWaves(L) {
   if (L === 1) return CFG.WAVES;
   const pool = CFG.WAVE_POOL, out = [];
   for (let i = 0; i < 4; i++) out.push(Object.assign({}, pool[(L * 2 + i) % pool.length], { dur: 38 + i * 5 }));
-  const bt = L % 2 === 0 ? 'colossus' : 'pumpkin';
+  const bt = ['pumpkin', 'colossus', 'mosquito'][(L - 1) % 3]; // v2.7: тыква → колосс → комар → …
   out.push({ name: CFG.BOSS_TYPES[bt].name, boss: true, bossType: bt, bug: 24, locust: 6, weed: 6, spitter: 3, armored: 2, surge: [10, 12] });
   return out;
 }
@@ -2157,7 +2214,7 @@ function updateEnemies(dt) {
     if (e.poi) leashToPoi(e, dt);
     e.biteCd = Math.max(0, e.biteCd - dt);
     if (e.type === 'armored') { updateArmored(e, dt, dx, dy, dist, HB); continue; }
-    if (e.type === 'boss') { (e.kind === 'colossus' ? updateColossus : updateBoss)(e, dt, dx, dy, dist, HB); continue; }
+    if (e.type === 'boss') { (e.kind === 'colossus' ? updateColossus : e.kind === 'mosquito' ? updateMosquito : updateBoss)(e, dt, dx, dy, dist, HB); continue; }
     if (e.type === 'spitter') updateSpitter(e, dt, dx, dy, dist);
     if (e.type === 'bug') {
       let target = dist < CFG.BUG_AGGRO ? Math.atan2(dy, dx) : e.a + Math.sin(e.t * 0.7 + e.phase) * 0.6;
@@ -2259,7 +2316,7 @@ function updateEnemyShots(dt) {
     const s = eshots[i];
     s.life -= dt; s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt;
     const L = toLocal(s.x, s.y);
-    const color = s.kind === 'acid' ? '#c8ff3a' : s.kind === 'rock' ? '#8a7a6a' : '#ffb03a';
+    const color = s.kind === 'acid' ? '#c8ff3a' : s.kind === 'blood' ? '#d0182a' : s.kind === 'rock' ? '#8a7a6a' : '#ffb03a';
     // жатка срезает плевки и семена!
     if (!T.dead && T.jam <= 0 && Math.abs(L.lx) < HB.hw + s.r && L.f > HB.f0 - s.r && L.f < HB.f1 + s.r) {
       for (let k = 0; k < 6; k++) addPart({ kind: 'goo', x: s.x, y: s.y, z: 4, vx: rand(-90, 90), vy: rand(-90, 90), vz: rand(40, 140), rot: 0, vr: 0, size: rand(1.2, 2.4), color, life: 1, fade: 0.3 });
@@ -2280,10 +2337,13 @@ function drawEnemyShots() {
   for (const s of eshots) {
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(s.x + 3, s.y + 6, s.r * 0.8, 0, Math.PI * 2); ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = s.kind === 'acid' ? 'rgba(180,255,60,.35)' : 'rgba(255,170,60,.35)';
+    ctx.fillStyle = s.kind === 'acid' ? 'rgba(180,255,60,.35)' : s.kind === 'blood' ? 'rgba(255,40,60,.35)' : 'rgba(255,170,60,.35)';
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 2, 0, Math.PI * 2); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
-    if (s.kind === 'acid') {
+    if (s.kind === 'blood') {
+      ctx.fillStyle = '#c2182a'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff9aa0'; ctx.beginPath(); ctx.arc(s.x - 1.5, s.y - 1.5, s.r * 0.35, 0, Math.PI * 2); ctx.fill();
+    } else if (s.kind === 'acid') {
       ctx.fillStyle = '#b8f02a'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#f4ffb0'; ctx.beginPath(); ctx.arc(s.x - 2, s.y - 2, s.r * 0.35, 0, Math.PI * 2); ctx.fill();
     } else if (s.kind === 'rock') {
@@ -2401,13 +2461,14 @@ function setupBoss(e, kind) {
   const B = CFG.BOSS_TYPES[kind], K = loopK();
   e.kind = kind; e.name = B.name; e.r = B.r; e.tier = loop;
   e.hp = e.maxHp = Math.round(B.hp * K.bossHp);
-  e.speed = (kind === 'colossus' ? CFG.COLOSSUS.speed : CFG.BOSS_SPEED) * K.speed;
+  e.speed = (kind === 'colossus' ? CFG.COLOSSUS.speed : kind === 'mosquito' ? CFG.MOSQUITO.flySpeed : CFG.BOSS_SPEED) * K.speed;
+  if (kind === 'mosquito') { e.alt = 1; e.fly = true; e.dir = Math.random() < 0.5 ? -1 : 1; }
   e.canPhase3 = loop >= CFG.BOSS_PHASE3_FROM_LOOP;
 }
 function checkPhase3(e) {
   if (e.canPhase3 && !e.phase3 && e.hp < e.maxHp * 0.25) {
     e.phase3 = true;
-    showBanner('ФИНАЛЬНАЯ ФАЗА!', e.kind === 'colossus' ? 'каждая атака — ударная волна' : 'каждая атака — залп семян', 'danger');
+    showBanner('ФИНАЛЬНАЯ ФАЗА!', e.kind === 'colossus' ? 'каждая атака — ударная волна' : e.kind === 'mosquito' ? 'выдёргиваясь из земли, брызжет кровью' : 'каждая атака — залп семян', 'danger');
     tone('sawtooth', 60, 30, 1.0, 0.35 * CFG.SFX_VOLUME); trauma = Math.min(1, trauma + 0.5);
     logEvent('boss_phase3', { kind: e.kind, loop });
   }
@@ -2617,7 +2678,7 @@ function drawBossHpBar(e, by) {
   ctx.font = '900 10px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(label, e.x, by - 5); ctx.fillStyle = '#ffd9a0'; ctx.fillText(label, e.x, by - 5);
 }
-function drawBossAny(e) { if (e.kind === 'colossus') drawColossus(e); else drawBoss(e); }
+function drawBossAny(e) { if (e.kind === 'colossus') drawColossus(e); else if (e.kind === 'mosquito') drawMosquito(e); else drawBoss(e); }
 function updateBoss(e, dt, dx, dy, dist, HB) {
   const toT = Math.atan2(dy, dx);
   e.timer -= dt;
@@ -2768,7 +2829,8 @@ function showStunHint(e) { addFloat(e.x, e.y - e.r - 18, 'ОГЛУШЁН! БЕЙ
 function damageEnemy(e, dmg, src) {
   if (e.dead) return;
   e.hp -= dmg; e.flash = 0.08;
-  if (src !== 'header' || e.type === 'armored' || e.elite) addFloat(e.x + rand(-6, 6), e.y - e.r, '-' + (dmg >= 10 ? Math.round(dmg) : Math.round(dmg * 10) / 10), src === 'ram' ? '#ffb347' : src === 'blast' ? '#ff9a3a' : e.hp <= 0 ? '#ffe066' : '#ffffff', src === 'ram' ? 17 : 12);
+  if (src === 'fire') { if (Math.random() < 0.25) addFloat(e.x + rand(-6, 6), e.y - e.r, '🔥', '#ff7a2a', 10); } // огонь тикает часто — без спама цифрами
+  else if (src !== 'header' || e.type === 'armored' || e.elite) addFloat(e.x + rand(-6, 6), e.y - e.r, '-' + (dmg >= 10 ? Math.round(dmg) : Math.round(dmg * 10) / 10), src === 'ram' ? '#ffb347' : src === 'blast' ? '#ff9a3a' : src === 'fire' ? '#ff7a2a' : e.hp <= 0 ? '#ffe066' : '#ffffff', src === 'ram' ? 17 : 12);
   if (e.hp <= 0) killEnemy(e, src);
 }
 
@@ -2803,7 +2865,7 @@ function killEnemy(e, src = 'header') {
   }
   addPart({ kind: 'ring', x: e.x, y: e.y, size: e.r * 0.6, grow: big ? 260 : 160, color: big ? '#ffd27a' : '#f6ffd0', life: big ? 0.22 : 0.14, fade: big ? 0.22 : 0.14 });
   stampSplat(e.x, e.y, e.r * 0.9, pick(st.goo));
-  if (src === 'bullet' || src === 'tower') {
+  if (src === 'bullet' || src === 'tower' || src === 'fire') {
     hitstop = Math.min(CFG.HITSTOP_MAX, hitstop + (big ? 0.06 : 0.012));
     trauma = Math.min(1, trauma + (big ? 0.5 : 0.06));
   } else {
@@ -3404,6 +3466,197 @@ function finishUnload() {
   unloadTotal = 0; updateCargoHud();
 }
 
+/* ---------------- v2.5: «Горящий» режим (этап XI) — аура огня и горящие следы ---------------- */
+// Логика урона — CFG.BURN, вся визуализация — CFG.BURN_FX (в начале кода)
+const burnTrails = [];            // кольцевой буфер следов: {x, y, a, t, life, r, ph}
+let burnHead = 0, burnDist = 0, burnAuraT = 0, burnTrailT = 0, burnFxT = 0;
+const burnSparks = [];            // фиксированный пул искр (переиспользуется, без мусора)
+let burnSparkHead = 0;
+const burnSpr = {};               // заранее нарисованные спрайты — на кадр только drawImage
+function burnSprites() {
+  if (burnSpr.glow) return burnSpr;
+  const F = CFG.BURN_FX;
+  const mk = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d')); return c; };
+  // мягкое круглое свечение
+  burnSpr.glow = mk(64, 64, g => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); F.glowStops.forEach(([o, c]) => gr.addColorStop(o, c)); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+  // язычок пламени (капля, остриём вверх): внешний оранжевый + горячее жёлтое ядро
+  burnSpr.flame = mk(64, 80, g => { // мягкий край: каждый слой с размытием, без жёсткого контура
+    const by = 70;
+    const tongue = (w, h, col, blur, alpha) => { g.save(); g.globalAlpha = alpha; g.shadowColor = col; g.shadowBlur = blur;
+      g.beginPath(); g.moveTo(32, by - h); g.bezierCurveTo(32 + w * 0.15, by - h * 0.6, 32 + w * 0.5, by - h * 0.35, 32 + w * 0.5, by - h * 0.18);
+      g.arc(32, by - h * 0.18, w * 0.5, 0, Math.PI); g.bezierCurveTo(32 - w * 0.5, by - h * 0.35, 32 - w * 0.15, by - h * 0.6, 32, by - h); g.fillStyle = col; g.fill(); g.restore(); };
+    tongue(40, 52, F.flameOuter, 10, 0.55); tongue(30, 40, F.flameOuter, 8, 0.6); tongue(24, 32, F.flameMid, 7, 0.8); tongue(13, 20, F.flameCore, 6, 0.9);
+  });
+  // тлеющая подпалина под следом (рисуется обычным смешиванием)
+  burnSpr.scorch = mk(48, 48, g => { const gr = g.createRadialGradient(24, 24, 0, 24, 24, 24); gr.addColorStop(0, F.scorch); gr.addColorStop(1, 'rgba(30,12,4,0)'); g.fillStyle = gr; g.fillRect(0, 0, 48, 48); });
+  return burnSpr;
+}
+// локальные координаты машины (lx — вправо, f — вперёд, как в toLocal) → мир
+function burnW(lx, f) { const s = Math.sin(T.a), c = Math.cos(T.a); return [T.x + lx * c + f * s, T.y + lx * s - f * c]; }
+function rearWheels() { // задние колёса текущей машины (по ним идут следы и язычки пламени)
+  const W = (CFG.VEHICLES[T.veh] || CFG.VEHICLES.tractor).wheels, fmin = Math.min(...W.map(w => w.f));
+  return W.filter(w => w.f === fmin);
+}
+function sideOuter() { // где кончается машина сбоку (колёса/юбки) — трубы торчат наружу от этой линии
+  const W = (CFG.VEHICLES[T.veh] || CFG.VEHICLES.tractor).wheels;
+  return Math.max(S.bodyR * 0.62, ...W.map(w => Math.abs(w.lx) + w.w * 0.55));
+}
+function burnScale(x, y) { const Z = zoneAt(x, y); return Z.hp * loopK().hp; } // огонь растёт вместе с прочностью врагов зоны/цикла
+function resetBurn() { burnTrails.length = 0; burnHead = 0; burnDist = 0; burnAuraT = 0; burnTrailT = 0; burnSparks.length = 0; burnSparkHead = 0; }
+function burnSpark(x, y, vx, vy, life, size) {
+  const F = CFG.BURN_FX, s = { x, y, vx, vy, t: life, life, size };
+  if (burnSparks.length < F.maxSparks) burnSparks.push(s); else { burnSparks[burnSparkHead] = s; burnSparkHead = (burnSparkHead + 1) % F.maxSparks; }
+}
+function burnIgnite(e) { // визуальная связь с уроном: враг вспыхивает оранжевым + искры
+  e.burnFx = CFG.BURN_FX.igniteTime;
+  if (Math.random() < CFG.BURN_FX.igniteSparkChance) for (let k = 0; k < 2; k++) { const a = rand(0, 6.28); burnSpark(e.x, e.y, Math.cos(a) * rand(30, 90), Math.sin(a) * rand(30, 90) - 30, rand(0.25, 0.45), rand(1, 1.8)); }
+}
+function updateBurn(dt) {
+  const B = CFG.BURN, F = CFG.BURN_FX;
+  for (const tr of burnTrails) if (tr.t > 0) tr.t -= dt;          // старые следы гаснут всегда
+  for (const s of burnSparks) if (s.t > 0) { s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 0.94; s.vy *= 0.94; }
+  for (const e of enemies) if (e.burnFx > 0) e.burnFx -= dt;
+  if (!S.burning || T.dead || mode !== 'run') return;
+  const sp = Math.hypot(T.vx, T.vy), turbo = T.turbo > 0;
+  // новые следы — по пройденному пути (две полосы от задних колёс), жёсткий лимит + переиспользование старых
+  burnDist += sp * dt;
+  const step = B.trailStep * (turbo ? 0.75 : 1);
+  if (sp > B.minSpeed && burnDist >= step) {
+    burnDist = 0;
+    for (const w of rearWheels()) {
+      const life = rand(B.trailLife[0], B.trailLife[1]), [wx, wy] = burnW(w.lx, w.f - w.w * 0.6);
+      const tr = { x: wx + rand(-2, 2), y: wy + rand(-2, 2), a: T.a, t: life, life, r: B.trailR * rand(0.8, 1.1), ph: rand(0, 6.28) };
+      if (burnTrails.length < B.maxTrails) burnTrails.push(tr); else { burnTrails[burnHead] = tr; burnHead = (burnHead + 1) % B.maxTrails; }
+    }
+  }
+  // аура: периодический урон огнём врагам вплотную к машине
+  burnAuraT -= dt;
+  if (burnAuraT <= 0) {
+    burnAuraT = B.auraTick; const k = burnScale(T.x, T.y);
+    for (const e of enemies) {
+      if (e.dead || e.z > 20 || e.fly) continue;
+      if (Math.hypot(e.x - T.x, e.y - T.y) > B.auraR + e.r) continue;
+      const big = e.type === 'boss' || e.mini;
+      burnIgnite(e); damageEnemy(e, B.auraDps * B.auraTick * k * (big ? B.bossK : 1), 'fire');
+    }
+  }
+  // следы: периодический урон тем, кто по ним идёт (не чаще одного тика на врага)
+  burnTrailT -= dt;
+  if (burnTrailT <= 0) {
+    burnTrailT = B.trailTick;
+    for (const e of enemies) {
+      if (e.dead || e.z > 20 || e.fly) continue;
+      for (const tr of burnTrails) {
+        if (tr.t <= 0) continue;
+        const rr = tr.r + e.r * 0.6;
+        if (Math.abs(e.x - tr.x) > rr || Math.abs(e.y - tr.y) > rr) continue;
+        if ((e.x - tr.x) ** 2 + (e.y - tr.y) ** 2 > rr * rr) continue;
+        const big = e.type === 'boss' || e.mini;
+        burnIgnite(e); damageEnemy(e, B.trailDps * B.trailTick * burnScale(tr.x, tr.y) * (big ? B.bossK : 1), 'fire');
+        break;
+      }
+    }
+  }
+  // микро-искры с корпуса и жатки: чаще при движении и на TURBO
+  const rate = F.sparkRate * (0.35 + 0.65 * Math.min(1, sp / 220)) * (turbo ? F.turboBoost : 1);
+  burnFxT += dt * rate;
+  while (burnFxT >= 1) {
+    burnFxT -= 1;
+    const onHeader = Math.random() < 0.45;
+    const f = onHeader ? S.headerOffset : rand(-S.bodyR, S.bodyR * 0.3), lx = onHeader ? rand(-S.headerWidth / 2, S.headerWidth / 2) : rand(-S.bodyR * 0.6, S.bodyR * 0.6);
+    const [x, y] = burnW(lx, f), bk = rand(40, 120) * (turbo ? 1.5 : 1), bx = -Math.sin(T.a), by = Math.cos(T.a); // назад от машины
+    burnSpark(x, y, bx * bk + rand(-25, 25), by * bk + rand(-25, 25), rand(0.2, 0.42), rand(0.9, 1.7));
+  }
+}
+function drawBurnTrails() {
+  if (!burnTrails.length) return;
+  const F = CFG.BURN_FX, spr = burnSprites(), t = performance.now() / 1000;
+  ctx.save();
+  // 1) подпалины — обычным смешиванием, очень лёгкие
+  for (const tr of burnTrails) { if (tr.t <= 0) continue; const f = tr.t / tr.life, r = tr.r * 1.25; ctx.globalAlpha = Math.min(1, f * 2) * F.scorchAlpha; ctx.drawImage(spr.scorch, tr.x - r, tr.y - r, r * 2, r * 2); }
+  // 2) свечение и язычки — аддитивно
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < burnTrails.length; i++) {
+    const tr = burnTrails[i]; if (tr.t <= 0) continue;
+    const age = tr.life - tr.t, f = tr.t / tr.life;
+    // всплеск при появлении → лёгкое мерцание → плавное уменьшение и затухание
+    const pop = age < F.popTime ? 0.35 + 0.8 * (age / F.popTime) : 1.15 - 0.15 * Math.min(1, (age - F.popTime) / F.popTime);
+    const fade = f < F.fadeFrom ? f / F.fadeFrom : 1;
+    const flick = 1 + F.flicker * Math.sin(t * 19 + tr.ph) * Math.sin(t * 7.3 + tr.ph * 2);
+    const s = tr.r * pop * (0.55 + 0.45 * fade) * flick;
+    ctx.globalAlpha = fade * 0.6; ctx.drawImage(spr.glow, tr.x - s * 1.7, tr.y - s * 1.7, s * 3.4, s * 3.4);
+    // язычок тянется назад от направления движения машины и «дрожит»
+    ctx.globalAlpha = fade * 0.95;
+    ctx.save(); ctx.translate(tr.x, tr.y); ctx.rotate(0.12 * Math.sin(t * 9 + tr.ph)); // пламя горит вверх, слегка покачиваясь
+    const fw = s * 1.45, fh = s * 1.6 * (0.88 + 0.24 * Math.sin(t * 23 + tr.ph));
+    ctx.drawImage(spr.flame, -fw / 2, -fh * 0.82, fw, fh);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawBurnGlow() { // под трактором: свечение корпуса и жатки + огненное кольцо ауры + язычки с кормы
+  if (!S.burning || T.dead) return;
+  const F = CFG.BURN_FX, spr = burnSprites(), t = performance.now() / 1000, turbo = T.turbo > 0;
+  const sp = Math.min(1, Math.hypot(T.vx, T.vy) / 220), boost = (turbo ? F.turboBoost : 1) * (0.85 + 0.3 * sp);
+  const pul = 1 + F.pulse * Math.sin(t * F.pulseSpeed);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  // корпус
+  let r = (S.bodyR + 18) * pul; ctx.globalAlpha = Math.min(1, F.glowAlpha * boost);
+  ctx.drawImage(spr.glow, T.x - r, T.y - r, r * 2, r * 2);
+  // жатка — вытянутое свечение вдоль ножей
+  const [hx, hy] = burnW(0, S.headerOffset);
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(T.a);
+  const hw = S.headerWidth * 0.62 * pul, hd = 22 * pul; ctx.globalAlpha = Math.min(1, F.glowAlpha * 0.8 * boost);
+  ctx.drawImage(spr.glow, -hw, -hd, hw * 2, hd * 2);
+  ctx.restore();
+  // тонкое кольцо ауры (радиус урона)
+  ctx.globalAlpha = F.ringAlpha * (0.75 + 0.25 * Math.sin(t * F.pulseSpeed * 0.7)) * (turbo ? 1.3 : 1);
+  ctx.strokeStyle = F.ringColor; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(T.x, T.y, CFG.BURN.auraR * pul, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha *= 0.5; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(T.x, T.y, CFG.BURN.auraR * pul, 0, Math.PI * 2); ctx.stroke();
+  // язычки пламени с кормы — длиннее при движении и на TURBO
+  ctx.globalAlpha = 0.9;
+  for (const sd of [-1, 1]) { // боковые выхлопные трубы-огнемёты: по языку с каждой стороны, в бок (чуть назад)
+    const [bx, by] = burnW(sd * (sideOuter() + F.pipeLen), -S.bodyR * F.pipeBack);
+    const len = (16 + 20 * sp) * boost * (0.9 + 0.2 * Math.sin(t * 21 + sd * 2)), w = 12 * (0.9 + 0.15 * Math.sin(t * 17 + sd));
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(T.a + sd * (Math.PI / 2 + F.pipeTilt) + 0.1 * Math.sin(t * 13 + sd));
+    ctx.drawImage(spr.flame, -w / 2, -len, w, len);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawBurnPipes() { // сами трубы поверх корпуса: короткий патрубок вбок с раскалённым срезом
+  if (!S.burning || T.dead) return;
+  const F = CFG.BURN_FX, t = performance.now() / 1000;
+  for (const sd of [-1, 1]) {
+    const [px, py] = burnW(sd * (sideOuter() + F.pipeLen * 0.5 - 3), -S.bodyR * F.pipeBack);
+    ctx.save(); ctx.translate(px, py); ctx.rotate(T.a + sd * F.pipeTilt);
+    ctx.fillStyle = '#2b2622'; ctx.fillRect(-F.pipeLen / 2 - 2, -3.5, F.pipeLen + 4, 7);           // патрубок
+    ctx.fillStyle = '#4a423a'; ctx.fillRect(-F.pipeLen / 2 - 2, -3.5, F.pipeLen + 4, 2);
+    ctx.fillStyle = `rgba(255,${150 + Math.round(60 * Math.sin(t * 15 + sd))},40,0.95)`;           // раскалённый срез
+    ctx.fillRect(sd > 0 ? F.pipeLen / 2 : -F.pipeLen / 2 - 2, -3, 2, 6);
+    ctx.restore();
+  }
+}
+function drawBurnSparks() { // поверх всего, крошечные — силуэт трактора не перекрывают
+  if (!burnSparks.length) return;
+  const F = CFG.BURN_FX;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  for (const s of burnSparks) {
+    if (s.t <= 0) continue;
+    const f = s.t / s.life;
+    ctx.globalAlpha = f; ctx.strokeStyle = f > 0.5 ? F.sparkHot : F.sparkCool; ctx.lineWidth = s.size;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 0.035, s.y - s.vy * 0.035); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawEnemyBurn(e) { // враг в огне — короткая оранжевая подсветка
+  if (!(e.burnFx > 0)) return;
+  const spr = burnSprites(), f = e.burnFx / CFG.BURN_FX.igniteTime, r = e.r * 1.9;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7 * f;
+  ctx.drawImage(spr.glow, e.x - r, e.y - r, r * 2, r * 2); ctx.restore();
+}
+
 /* ---------------- Склад урожая на базе и эволюция ---------------- */
 function addBiomass(v) {
   biomass += v; stats.bio += v;
@@ -3412,7 +3665,7 @@ function addBiomass(v) {
 }
 function updateBioHud() {
   const next = CFG.EVO[T.evo], prev = T.evo > 0 ? CFG.EVO[T.evo - 1].at : 0;
-  const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][T.evo];
+  const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][T.evo];
   if (next) {
     elBio.textContent = `${biomass}/${next.at}`;
     elBioFill.style.width = clamp((biomass - prev) / (next.at - prev), 0, 1) * 100 + '%';
@@ -3439,7 +3692,180 @@ function evolve() {
   for (let k = 0; k < 30; k++) { const a = rand(0, 6.28), s = rand(80, 220); addPart({ kind: 'spark', x: T.x, y: T.y, z: 10, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(80, 220), rot: a, vr: 0, size: rand(1.2, 2.2), color: pick(['#c6f25a', '#ffffff', '#9be23a']), life: 0.6, fade: 0.4 }); }
   trauma = Math.min(1, trauma + 0.4); hitstop = Math.max(hitstop, 0.08);
   [392, 523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.12, 0.12 * CFG.SFX_VOLUME, i * 0.06));
-  updateHpHud();
+  updateHpHud(); updateCargoHud();
+  if (S.burning && !T.burnAnnounced) { T.burnAnnounced = true; addFloat(T.x, T.y - 70, '🔥 ГОРЯЩИЙ РЕЖИМ', '#ff7a2a', 15); }
+}
+
+/* ---------------- v2.7: Босс «Комар-переросток» ---------------- */
+// Цикл: полёт вокруг игрока (стреляет каплями) → зависание 0.6 с (метка на земле) → пикирование.
+// Попал — бьёт и взмывает. Промахнулся (ушёл рывком TURBO в сторону) — втыкается хоботком в грунт:
+// не поворачивается и получает ×2 урона от жатки/тарана. Пока в воздухе — жатка его не достаёт, только пули.
+function mosqIdle(e) {
+  const M = CFG.MOSQUITO;
+  e.state = 'fly'; e.fly = true; e.timer = rand(M.flyTime[0], M.flyTime[1]) * (e.enraged ? 0.7 : 1) * (e.phase3 ? 0.75 : 1);
+  e.shotT = rand(0.6, 1.2);
+}
+function updateMosquito(e, dt, dx, dy, dist, HB) {
+  const M = CFG.MOSQUITO, toT = Math.atan2(dy, dx);
+  e.timer -= dt;
+  if (!e.enraged && e.hp < e.maxHp * 0.5) {
+    e.enraged = true; showBanner('КОМАР НАПИЛСЯ!', 'быстрее и злее — следи за меткой пике', 'danger');
+    tone('sawtooth', 900, 300, 0.6, 0.25 * CFG.SFX_VOLUME);
+  }
+  checkPhase3(e);
+  e.alt = e.alt == null ? 1 : e.alt;
+  switch (e.state) {
+    case 'enter': case 'fly': {
+      e.fly = true; e.alt += (1 - e.alt) * Math.min(1, dt * 4);
+      // кружит вокруг машины на дистанции, петляя
+      e.orbit = (e.orbit || rand(0, 6.28)) + dt * (e.enraged ? 1.3 : 0.9) * (e.dir || 1);
+      const R = M.orbitR + 40 * Math.sin(e.t * 1.7);
+      const tx = T.x + Math.cos(e.orbit) * R, ty = T.y + Math.sin(e.orbit) * R;
+      const mx = tx - e.x, my = ty - e.y, md = Math.hypot(mx, my) || 1, sp = M.flySpeed * e.sm * (e.enraged ? 1.2 : 1);
+      e.x += mx / md * Math.min(md, sp * dt); e.y += my / md * Math.min(md, sp * dt);
+      e.a += wrapAngle(toT - e.a) * Math.min(1, dt * 5);
+      e.shotT -= dt;
+      if (e.shotT <= 0 && e.state === 'fly') { // очередь кровавых капель
+        e.shotT = M.shotGap * (e.enraged ? 0.7 : 1);
+        const n = e.enraged ? 3 : 2;
+        for (let q = 0; q < n; q++) fireEnemyShot(e.x, e.y, toT + (q - (n - 1) / 2) * 0.18, M.shotSpeed, 'blood', M.shotDmg);
+        tone('triangle', 700, 400, 0.08, 0.08 * CFG.SFX_VOLUME);
+      }
+      if (e.timer <= 0) {
+        if (e.state === 'enter') { mosqIdle(e); break; }
+        if (!e.broodDone && e.hp < e.maxHp * 0.7 && Math.random() < 0.5) { e.broodDone = true; e.state = 'brood'; e.timer = 0.7; break; }
+        e.state = 'hover'; e.timer = M.hoverTime; e.hoverTotal = M.hoverTime;
+        tone('sawtooth', 1200, 1600, M.hoverTime, 0.12 * CFG.SFX_VOLUME); // высокий писк перед пике
+      }
+      break;
+    }
+    case 'hover': { // зависание: прицел с упреждением — обычной ездой не уйти, только рывком в сторону
+      e.fly = true;
+      const lead = M.lead;
+      e.tx = T.x + T.vx * lead; e.ty = T.y + T.vy * lead;
+      if (!inWorld(e.tx, e.ty)) { const d = distFromBase(e.tx, e.ty) || 1, k = (CFG.SAFE_R + 30) / d; e.tx *= k; e.ty *= k; }
+      e.a += wrapAngle(Math.atan2(e.ty - e.y, e.tx - e.x) - e.a) * Math.min(1, dt * 10);
+      e.x += Math.sin(e.t * 40) * 0.6; // дрожит в воздухе
+      if (e.timer <= 0) {
+        e.state = 'dive'; e.dx0 = e.x; e.dy0 = e.y; e.diveA = Math.atan2(e.ty - e.y, e.tx - e.x);
+        e.diveD = Math.hypot(e.tx - e.x, e.ty - e.y); e.diveP = 0;
+        tone('sawtooth', 1600, 200, 0.35, 0.18 * CFG.SFX_VOLUME);
+      }
+      break;
+    }
+    case 'dive': {
+      e.fly = true;
+      const sp = M.diveSpeed * (e.enraged ? 1.15 : 1);
+      e.diveP += sp * dt;
+      const p = Math.min(1, e.diveP / Math.max(1, e.diveD));
+      e.x = e.dx0 + (e.tx - e.dx0) * p; e.y = e.dy0 + (e.ty - e.dy0) * p; e.alt = 1 - p;
+      if (Math.random() < 0.7) addPart({ kind: 'smoke', x: e.x, y: e.y, vx: rand(-10, 10), vy: rand(-10, 10), size: rand(3, 6), life: 0.35, fade: 0.35 });
+      if (p >= 1) {
+        e.alt = 0; e.fly = false;
+        const hitD = Math.hypot(T.x - e.x, T.y - e.y);
+        trauma = Math.min(1, trauma + 0.45); stampSplat(e.x, e.y, 16, 'rgba(60,40,20,1)');
+        for (let k = 0; k < 14; k++) addPart({ kind: 'chunk', x: e.x, y: e.y, z: 2, vx: rand(-120, 120), vy: rand(-120, 120), vz: rand(80, 220), rot: 0, vr: rand(-8, 8), size: rand(1.5, 3), color: pick(['#5c4026', '#8a6a48', '#6b4d30']), life: 0.9, fade: 0.4 });
+        noiseHit(260, 0.8, 0.35, 0.45 * CFG.SFX_VOLUME, 'lowpass');
+        if (hitD < S.bodyR + M.hitR && !T.dead) { // попал — жалит и взмывает
+          damagePlayer(M.diveDmg, e.x, e.y);
+          const a = Math.atan2(T.y - e.y, T.x - e.x); T.vx += Math.cos(a) * 380; T.vy += Math.sin(a) * 380;
+          addFloat(T.x, T.y - 50, 'УКУС!', '#ff4a5a', 14);
+          e.state = 'up'; e.timer = 0.45;
+        } else { // промах — застрял хоботком в грунте
+          e.state = 'stuck'; e.timer = M.stuckTime * (e.phase3 ? 0.8 : 1); e.stuckA = e.a;
+          addFloat(e.x, e.y - e.r - 18, 'ЗАСТРЯЛ! БЕЙ ЖАТКОЙ ×2', '#ffe066', 12);
+          logEvent('mosq_stuck', { hp: Math.round(e.hp) });
+        }
+      }
+      break;
+    }
+    case 'stuck': // торчит в земле: не поворачивается, урон от жатки ×2
+      e.fly = false; e.alt = 0; e.a = e.stuckA;
+      if (Math.random() < 0.15) addPart({ kind: 'chunk', x: e.x + Math.cos(e.a) * e.r * 0.8, y: e.y + Math.sin(e.a) * e.r * 0.8, z: 1, vx: rand(-40, 40), vy: rand(-40, 40), vz: rand(40, 90), rot: 0, vr: 0, size: rand(1, 2), color: '#6b4d30', life: 0.5, fade: 0.3 });
+      if (e.timer <= 0) {
+        e.state = 'up'; e.timer = 0.4; tone('triangle', 300, 900, 0.3, 0.12 * CFG.SFX_VOLUME);
+        if (e.phase3) { const n = 10, off = rand(0, 1); for (let i = 0; i < n; i++) { const a = off + i / n * Math.PI * 2; fireEnemyShot(e.x, e.y, a, M.shotSpeed, 'blood', M.shotDmg); } }
+      }
+      break;
+    case 'up':
+      e.alt = Math.min(1, e.alt + dt * 2.6); e.fly = e.alt > 0.25;
+      if (e.timer <= 0) mosqIdle(e);
+      break;
+    case 'brood': // выпускает рой мелких кровососов (саранча)
+      e.fly = true;
+      if (e.timer <= 0) {
+        for (let i = 0; i < (e.enraged ? 8 : 6); i++) { const a = i / 6 * Math.PI * 2, x = e.x + Math.cos(a) * 50, y = e.y + Math.sin(a) * 50; if (inWorld(x, y)) makeEnemy('locust', x, y); }
+        noiseHit(2500, 2, 0.3, 0.2 * CFG.SFX_VOLUME); mosqIdle(e);
+      }
+      break;
+  }
+  keepOutOfSafe(e);
+  if (T.dead) return;
+  // жатка: в воздухе не достаёт (только пули). На земле — бьёт, в застрявшего ×2, с отскоком для повторного захода
+  const L = toLocal(e.x, e.y);
+  const inHeader = Math.abs(L.lx) < HB.hw + e.r * 0.6 && L.f > HB.f0 - e.r * 0.5 && L.f < HB.f1 + e.r * 0.8;
+  if (!inHeader) return;
+  if (e.fly) {
+    if (gameTime - (e.airMsgT || -9) > 1.5) { e.airMsgT = gameTime; addFloat(e.x, e.y - e.r - 20, 'В ВОЗДУХЕ — СТРЕЛЯЙ!', '#9ad8ff', 11); }
+    return;
+  }
+  if (e.hitCd > 0) return;
+  e.hitCd = 0.22;
+  const mult = e.state === 'stuck' ? M.stuckMult : 1;
+  damageEnemy(e, Math.round((T.turbo > 0 ? CFG.TURBO_RAM_DAMAGE : S.headerDmg) * mult * CFG.BOSS_HEADER_MULT), T.turbo > 0 ? 'ram' : 'header');
+  for (let k = 0; k < 10; k++) addPart({ kind: 'goo', x: e.x, y: e.y, z: 6, vx: rand(-140, 140), vy: rand(-140, 140), vz: rand(60, 200), rot: 0, vr: 0, size: rand(1.5, 3), color: pick(['#c2182a', '#8a0a1a', '#ff4a5a']), life: 1, fade: 0.3 });
+  if (e.dead) return;
+  const fx = Math.sin(T.a), fy = -Math.cos(T.a);
+  T.vx = -fx * CFG.HEADER_BOUNCE * 0.8; T.vy = -fy * CFG.HEADER_BOUNCE * 0.8;
+  trauma = Math.min(1, trauma + 0.2); hitstop = Math.min(CFG.HITSTOP_MAX, hitstop + 0.04);
+}
+function drawMosquitoTelegraph(e) {
+  if (e.state !== 'hover' && e.state !== 'dive') return;
+  const p = e.state === 'hover' ? 1 - e.timer / (e.hoverTotal || 0.6) : 1, pul = 0.5 + 0.5 * Math.sin(performance.now() / 60);
+  const R = S.bodyR + CFG.MOSQUITO.hitR;
+  ctx.strokeStyle = `rgba(255,40,60,${0.45 + 0.4 * pul})`; ctx.lineWidth = 3; ctx.setLineDash([7, 5]);
+  ctx.beginPath(); ctx.arc(e.tx, e.ty, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = `rgba(255,40,60,${0.12 + 0.2 * p})`; ctx.beginPath(); ctx.arc(e.tx, e.ty, R * p, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,60,80,.5)'; ctx.lineWidth = 2; // крестик-прицел
+  ctx.beginPath(); ctx.moveTo(e.tx - 10, e.ty); ctx.lineTo(e.tx + 10, e.ty); ctx.moveTo(e.tx, e.ty - 10); ctx.lineTo(e.tx, e.ty + 10); ctx.stroke();
+}
+function drawMosquito(e) {
+  const alt = e.alt == null ? 1 : e.alt, lift = alt * 16, k = e.r / 30 * (1 + alt * 0.12), t = e.t;
+  // тень на земле
+  ctx.fillStyle = `rgba(0,0,0,${0.35 - alt * 0.15})`; ctx.beginPath(); ctx.ellipse(e.x + 4 + alt * 10, e.y + 6 + alt * 14, e.r * (0.9 - alt * 0.2), e.r * (0.55 - alt * 0.1), e.a, 0, Math.PI * 2); ctx.fill();
+  if (e.state === 'stuck') { // холмик земли вокруг хоботка
+    const hx = e.x + Math.cos(e.a) * e.r * 1.25, hy = e.y + Math.sin(e.a) * e.r * 1.25;
+    ctx.fillStyle = '#6b4d30'; ctx.beginPath(); ctx.ellipse(hx, hy, 10, 7, e.a, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8a6a48'; ctx.beginPath(); ctx.ellipse(hx - 2, hy - 2, 5, 3, e.a, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.save(); ctx.translate(e.x, e.y - lift); ctx.rotate(e.a); ctx.scale(k, k);
+  const fl = e.flash > 0;
+  // лапы — длинные тонкие
+  ctx.strokeStyle = fl ? '#fff' : '#2a1a14'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  for (const sd of [-1, 1]) for (const [ax, bx, by] of [[6, 18, 26], [0, 2, 32], [-6, -16, 28]]) {
+    const sw = Math.sin(t * 6 + ax) * (alt > 0.3 ? 3 : 1);
+    ctx.beginPath(); ctx.moveTo(ax, sd * 5); ctx.lineTo(bx * 0.6 + sw, sd * by * 0.55); ctx.lineTo(bx + sw, sd * by); ctx.stroke();
+  }
+  // крылья — полупрозрачные, быстро машут в полёте
+  const flap = alt > 0.2 ? Math.abs(Math.sin(t * 60)) : 0.15;
+  ctx.fillStyle = `rgba(200,230,255,${0.25 + 0.2 * flap})`; ctx.strokeStyle = 'rgba(160,200,230,.6)'; ctx.lineWidth = 1;
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(-6, sd * (10 + 8 * flap), 18, 6 + 3 * flap, sd * (0.5 - 0.3 * flap), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  // брюшко (полосатое, наливается кровью в ярости)
+  ctx.fillStyle = fl ? '#fff' : (e.enraged ? '#b0202a' : '#6a3a2a');
+  ctx.beginPath(); ctx.ellipse(-18, 0, 17, 8 + (e.enraged ? 2 : 0), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.5;
+  for (const sx of [-28, -22, -16, -10]) { ctx.beginPath(); ctx.moveTo(sx, -7); ctx.lineTo(sx, 7); ctx.stroke(); }
+  if (e.enraged) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,40,60,${0.25 + 0.2 * Math.sin(t * 8)})`; ctx.beginPath(); ctx.ellipse(-18, 0, 13, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
+  // грудь и голова
+  ctx.fillStyle = fl ? '#fff' : '#4a2a1e'; ctx.beginPath(); ctx.ellipse(2, 0, 9, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = fl ? '#fff' : '#3a2018'; ctx.beginPath(); ctx.arc(13, 0, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = e.phase3 ? '#ff3a5a' : '#ff6a4a'; ctx.beginPath(); ctx.arc(15, -3.5, 2.2, 0, Math.PI * 2); ctx.arc(15, 3.5, 2.2, 0, Math.PI * 2); ctx.fill();
+  // хоботок — длинный; когда застрял, уходит в землю (короче)
+  ctx.strokeStyle = '#1a0e0a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(e.state === 'stuck' ? 26 : 36, 0); ctx.stroke();
+  ctx.restore();
+  if (e.state === 'stuck') for (let i = 0; i < 3; i++) { const a = t * 4 + i * 2.1; ctx.fillStyle = '#ffe066'; ctx.font = '900 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', e.x + Math.cos(a) * 26, e.y - e.r - 6 + Math.sin(a) * 6); }
+  drawBossHpBar(e, e.y - e.r - 26 - lift);
 }
 
 /* ---------------- Победа над боссом ---------------- */
@@ -3449,7 +3875,7 @@ function bossDefeated(e) {
   const bonus = Math.round(CFG.LOOP_REWARD.coins * loop * CFG.COIN_MULT); sectorBonus += bonus;
   logEvent('boss_defeated', { kind: e.kind, loop, time: Math.round(gameTime), hp: Math.ceil(T.hp), bonusCoins: bonus });
   showBanner('СЕКТОР ЗАЧИЩЕН!', `${e.name} повержен · +${bonus} 🪙`, '');
-  const st = e.kind === 'colossus' ? ENEMY_STYLE.armored : ENEMY_STYLE.boss;
+  const st = e.kind === 'colossus' ? ENEMY_STYLE.armored : e.kind === 'mosquito' ? { chunk: ['#4a2a1e', '#6a3a2a', '#2a1a14'], goo: ['#c2182a', '#8a0a1a', '#ff4a5a'] } : ENEMY_STYLE.boss;
   for (let k = 0; k < 4; k++) addPart({ kind: 'ring', x: e.x, y: e.y, size: 30, grow: 300 + k * 120, color: pick(['#ffcf8a', '#ff9a2a', '#fff3c4']), life: 0.5, fade: 0.5 });
   for (let k = 0; k < 60; k++) { const a = rand(0, 6.28), sp = rand(80, 340); addPart({ kind: k % 2 ? 'goo' : 'chunk', x: e.x, y: e.y, z: 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: rand(100, 360), rot: a, vr: rand(-12, 12), size: rand(2, 5), color: pick(st.chunk.concat(st.goo)), life: 2.5, fade: 0.5 }); }
   stampSplat(e.x, e.y, 40, pick(st.goo));
@@ -3941,6 +4367,7 @@ const DEBUG_ACTIONS = {
   'след.цикл': () => { if (mode === 'run' && !ended) { if (boss) damageEnemy(boss, 1e9, 'bullet'); else if (!paused) { runOver = true; openSectorModal(); } } },
   'след.волна': () => { if (mode === 'run' && !runOver && !WAVES[waveIdx].boss) { waveIdx++; inBreak = true; breakTimer = 0.3; } },
   '+50🌾': () => mode === 'run' && cargoAdd(50, true),
+  '+1000🌾': () => mode === 'run' && addBiomass(1000), // сразу на склад (прогресс этапов эволюции)
   '+XP': () => mode === 'run' && gainXp(xpNeed - xp),
   'убить босса': () => boss && damageEnemy(boss, 99999, 'bullet'),
   'умереть': () => mode === 'run' && (T.iframes = 0, damagePlayer(99999, T.x, T.y)),
@@ -3975,6 +4402,12 @@ function renderDebug(dt) {
 }
 // кнопки создаются один раз, текст обновляется отдельно
 const elDebugText = document.createElement('div');
+{ // кнопка «закрыть» — всегда видна в верхнем углу панели
+  const cb = document.createElement('button'); cb.className = 'dclose'; cb.textContent = '✕ закрыть';
+  cb.addEventListener('pointerdown', ev => ev.stopPropagation());
+  cb.addEventListener('click', ev => { ev.stopPropagation(); if (debugOn) toggleDebug(); });
+  elDebug.appendChild(cb);
+}
 elDebug.appendChild(elDebugText);
 {
   const bx = document.createElement('div'); bx.className = 'dbtns';
@@ -3984,7 +4417,8 @@ elDebug.appendChild(elDebugText);
     b.addEventListener('click', ev => { ev.stopPropagation(); fn(); debugT = 0; });
     bx.appendChild(b);
   }
-  elDebug.appendChild(bx);
+  elDebug.insertBefore(bx, elDebugText); // кнопки сверху, текст ниже — не нужно прокручивать
+  bx.style.margin = '0 0 6px';
   elDebug.addEventListener('pointerdown', ev => ev.stopPropagation());
 }
 
@@ -3997,6 +4431,7 @@ function resetGame() {
   Object.assign(S, runStats());
   for (const k in upLevels) delete upLevels[k];
   Object.assign(T, JSON.parse(JSON.stringify(T_START)));
+  resetBurn(); T.burnAnnounced = false;
   T.veh = SAVE.selected; T.hp = S.maxHp; T.cargo = 0; T.unloading = false; unloadAcc = 0; cargoFullWarned = false; regrowTick = 1;
   { // топливо: остаток с прошлого раза, но не меньше аварийного запаса
     const f = savedFuel(T.veh), minR = S.fuelMax * CFG.FUEL.minReserve;
@@ -4216,7 +4651,7 @@ function explodeBarrel(x) {
   const dmg = B.dmg * Z.hp * lk.hp;
   let hit = 0;
   for (const e of enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.fly) continue; // летящего комара взрыв не достаёт
     const d = Math.hypot(e.x - x.x, e.y - x.y);
     if (d > B.radius + e.r) continue;
     const big = e.type === 'boss' || e.mini;
@@ -4365,6 +4800,7 @@ function updateTractor(dt) {
   trackZone();
   updateFuel(dt);
   updateUnload(dt);
+  updateBurn(dt);
   updateRegrow(dt);
   updateBarrels(dt);
   T.speed = Math.hypot(T.vx, T.vy);
@@ -4917,7 +5353,7 @@ function render() {
 
   // земля: чанки вокруг камеры (следы, стерня и пятна уже нарисованы на них)
   drawChunks(x0 - 20, y0 - 20, viewW + 40, viewH + 40);
-  if (mode === 'run') { drawWrecks(x0, y0); drawPois(x0, y0); drawCans(x0, y0); drawBarrels(x0, y0); }
+  if (mode === 'run') { drawWrecks(x0, y0); drawPois(x0, y0); drawCans(x0, y0); drawBarrels(x0, y0); drawBurnTrails(); }
   // враги (видимые)
   const vx0 = x0 - 40, vx1 = x0 + viewW + 40, vy0 = y0 - 40, vy1 = y0 + viewH + 40;
   const vis = e => e.x > vx0 && e.x < vx1 && e.y > vy0 && e.y < vy1;
@@ -4938,7 +5374,7 @@ function render() {
     ctx.fillStyle = M2 ? M2.color : '#ffd23a'; ctx.font = '900 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5; ctx.strokeText(M2 ? M2.icon : '♛', e.x, e.y - (e.z || 0) - e.r - 4); ctx.fillText(M2 ? M2.icon : '♛', e.x, e.y - (e.z || 0) - e.r - 4);
   };
-  if (boss && !boss.dead) (boss.kind === 'colossus' ? drawColossusTelegraph : drawBossTelegraph)(boss);
+  if (boss && !boss.dead) (boss.kind === 'colossus' ? drawColossusTelegraph : boss.kind === 'mosquito' ? drawMosquitoTelegraph : drawBossTelegraph)(boss);
   drawHazards();
   for (const e of enemies) if (e.type === 'weed' && vis(e)) drawWeed(e);
   drawPickups(x0, y0);
@@ -4946,10 +5382,14 @@ function render() {
   for (const e of enemies) if (e.type === 'spitter' && vis(e)) draw(e, drawSpitter);
   for (const e of enemies) if (e.type === 'armored' && vis(e)) draw(e, drawArmored);
   if (boss && !boss.dead && !(boss.z > 20)) drawBossAny(boss);
+  if (mode === 'run') drawBurnGlow();
   drawTractor();
+  if (mode === 'run') drawBurnPipes();
   for (const e of enemies) if (e.type === 'locust' && vis(e)) draw(e, drawLocust);
   if (boss && !boss.dead && boss.z > 20) drawBossAny(boss); // в прыжке — поверх всего
+  for (const e of enemies) if (e.burnFx > 0 && vis(e)) drawEnemyBurn(e);
   for (const e of enemies) if (e.type !== 'boss' && vis(e)) { drawFlash(e); drawHpBar(e); }
+  if (mode === 'run') drawBurnSparks();
   drawEnemyShots();
   drawBullets();
   drawParts();
